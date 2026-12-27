@@ -1,6 +1,6 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-9f1cfb8c3b44';
+const VERSION = 'v-7897fe953a60';
 const FILES = [
   "./",
   "index.html",
@@ -25,6 +25,10 @@ const FILES = [
   "src/app/backup.js",
   "src/app/store.js",
   "src/app/weather.js",
+  "src/data/character/landing.json",
+  "src/data/character/squatJump.json",
+  "src/data/character/waltzJump.json",
+  "src/data/characters.js",
   "src/data/exercises.js",
   "src/data/level2.js",
   "src/data/motions-video.js",
@@ -83,6 +87,8 @@ const FILES = [
   "src/ui/sync-text.js",
   "src/ui/tap-guard.js",
   "src/ui/three/body.js",
+  "src/ui/three/character-viewer.js",
+  "src/ui/three/character.js",
   "src/ui/three/mannequin.js",
   "src/ui/three/rig.js",
   "src/ui/three/viewer.js",

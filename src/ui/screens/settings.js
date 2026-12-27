@@ -219,6 +219,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
             <textarea data-action="memo" maxlength="200" rows="2" placeholder="코치 메모·몸 상태 (예: 왼발 착지가 흔들려요) — AI 가 다음 추천에 반영" class="p-3 rounded-2xl bg-surface2 text-lg">${esc(s.parentNote ?? '')}</textarea>
             ${usageLine()}
             <div class="text-base text-muted">키는 이 아이패드에만 저장되고 백업 파일에도 들어가지 않아요.</div>`)}
+          <div class="px-6 text-base text-muted">캐릭터 움직임 자료: 카네기멜런대 모션 캡처(mocap.cs.cmu.edu, NSF EIA-0196217), FS-Jump3D 피겨 선수 모션 캡처(CC BY-NC-SA 4.0, 캐릭터에 맞게 바꿈)</div>
         </div>
         <div class="flex flex-col gap-4">${videos()}</div>
       </div>
