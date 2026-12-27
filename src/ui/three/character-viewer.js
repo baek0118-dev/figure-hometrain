@@ -2,6 +2,7 @@
 // viewer.js(인형)와 같은 모양의 함수: show · stop · setTheme. rAF 대신 타이머, 탭이 숨으면 멈췄다 이어서.
 import * as THREE from 'three';
 import { build } from './character.js';
+import { mirrorMotion } from './character-mirror.js';
 import { characterHead } from '../../data/characters.js';
 
 const FRAME_MS = 16, FOV = 26, MAX_MODELS = 2;
@@ -73,19 +74,30 @@ export function createCharacterViewer(container) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 96), new THREE.MeshStandardMaterial({ map: woodFloor(), roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(hemi, sun, sun.target, rim, floor);
+  // 잡고 서는 연습 바(레그 스윙 등). 동작 목록의 bar = { x, y } 자리에 앞뒤로 놓음
+  const bar = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0xc89a6b, roughness: 0.6 }), rod = (r, len) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), wood); m.castShadow = true; return m; };
+  function placeBar(b, flip) {
+    bar.visible = !!b;
+    if (!b) return;
+    if (!bar.children.length) { const top = rod(0.014, 1.5); top.rotation.x = Math.PI / 2; bar.add(top, rod(0.012, 1), rod(0.012, 1)); }
+    bar.position.set(flip ? -b.x : b.x, b.y, 0);
+    [-0.66, 0.66].forEach((z, i) => { const p = bar.children[i + 1]; p.scale.y = b.y; p.position.set(0, -b.y / 2, z); });
+  }
+  scene.add(bar);
 
-  const models = new Map(); // poseId → { made, path } (최근 것 몇 개만)
+  const models = new Map(); // poseId(뒤집으면 +'~') → { made, path } (최근 것 몇 개만)
   let cur = null, timer = null, az = 0, elv = 6, lastSec = 0;
 
-  async function modelFor(move) {
-    let m = models.get(move.poseId);
+  async function modelFor(move, flip) {
+    const key = move.poseId + (flip ? '~' : '');
+    let m = models.get(key);
     if (!m) {
       const r = await fetch(new URL(`../../data/character/${move.file}`, import.meta.url));
       if (!r.ok) throw new Error(`움직임 파일을 못 읽음: ${move.file}`);
-      const made = build(await r.json());
+      const data = await r.json(), made = build(flip ? mirrorMotion(data) : data);
       m = { made, path: pathOf(made) };
     }
-    models.delete(move.poseId); models.set(move.poseId, m);
+    models.delete(key); models.set(key, m);
     for (const [id, old] of models) if (models.size > MAX_MODELS && old !== m && old !== cur?.model) { disposeTree(old.made.root); models.delete(id); }
     return m;
   }
@@ -98,7 +110,7 @@ export function createCharacterViewer(container) {
     if (el.width !== Math.floor(w * pr) || el.height !== Math.floor(h * pr)) renderer.setSize(w, h, false);
     camera.aspect = w / h; camera.updateProjectionMatrix();
     const f = Math.min(path.length - 1.001, sec * 30), k = Math.floor(f), t = f - k;
-    const cx = path[k][0] * (1 - t) + path[k + 1][0] * t, cz = path[k][1] * (1 - t) + path[k + 1][1] * t;
+    const cx = path[k][0] * (1 - t) + path[k + 1][0] * t, cz = path[k][1] * (1 - t) + path[k + 1][1] * t + (move.ahead ?? 0);
     made.update(Math.min(sec, made.duration));
     const a = rad(az), e = rad(elv), d = 0.86 * move.tall / Math.tan(rad(FOV / 2)) / Math.min(1, camera.aspect), y = move.mid;
     sun.position.set(cx + 1.5, 4.2, cz + 2); sun.target.position.set(cx, 0, cz);
@@ -107,14 +119,15 @@ export function createCharacterViewer(container) {
     renderer.render(scene, camera);
   }
 
-  // slow = 시간 배수(1 = 실제 박자), onCycle(n) = n 바퀴째
-  async function show(move, { slow = 1, onCycle, alive = () => true } = {}) {
+  // slow = 시간 배수(1 = 실제 박자), onCycle(n) = n 바퀴째, side = 'L'|'R' 지금 하는 쪽(자료와 반대면 좌우를 뒤집음)
+  async function show(move, { slow = 1, onCycle, side, alive = () => true } = {}) {
     stop();
-    const model = await modelFor(move);
+    const flip = !!(side && move.side && side !== move.side);
+    const model = await modelFor(move, flip);
     if (!alive()) return;
-    if (cur?.move.poseId !== move.poseId) { az = move.view; elv = 6; }
+    if (cur?.move.poseId !== move.poseId || cur.flip !== flip) { az = flip ? -move.view : move.view; elv = move.elev ?? 6; }
     if (cur) scene.remove(cur.model.made.root);
-    cur = { model, move }; scene.add(model.made.root);
+    cur = { model, move, flip }; scene.add(model.made.root); placeBar(move.bar, flip);
     let past = 0, last = performance.now(), cycle = 0, slowFrames = 0;
     const run = timer = {}; // stop() 뒤나 새 동작이 시작된 뒤에는 이어 그리지 않게
     const tick = () => {

@@ -151,6 +151,7 @@ export const POSES = {
     P({ ...lying, legR: [100, 100, 170], legL: [180, 90, 180], armR: [180, 180], armL: [-100, -100] }),
     P({ ...lying, legL: [100, 100, 170], legR: [180, 90, 180], armL: [180, 180], armR: [-100, -100] }),
   ], 1100),
+  backspin: P({ legR: [0, 0, 90], legL: [45, -50, 120], ...armsChest, anchor: 'ankleR' }),
   spinAxis: P({ legR: [0, 0, 90], legL: [45, -50, 120], ...armsChest, anchor: 'ankleR' }),
   seatSpin: P({ torso: 30, head: 10, legR: [80, -20, 90], legL: [78, 78, 130], armR: [85, 85], armL: [80, 80], props: ['wall'], anchor: 'ankleR' }),
   camel: P({ torso: 88, head: 60, legR: [0, 0, 90], legL: [-90, -90, -60], armR: [40, 60], armL: [-60, -80], props: ['wall'], anchor: 'ankleR' }),

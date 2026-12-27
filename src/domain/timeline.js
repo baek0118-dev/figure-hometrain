@@ -53,3 +53,10 @@ export function stepSec(step) {
 }
 
 export const estimateSec = steps => steps.reduce((s, st) => s + stepSec(st), 0);
+
+// 지금 보여 줄 쪽('L'|'R'|null): 준비·쉬기·반대쪽으로 넘어가는 동안에는 곧 할 쪽
+export function sideNow(steps, i) {
+  const now = steps[i];
+  for (let k = i; now && k < steps.length && steps[k].itemIndex === now.itemIndex; k++) if (steps[k].side) return steps[k].side;
+  return null;
+}

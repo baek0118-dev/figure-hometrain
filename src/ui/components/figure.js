@@ -58,7 +58,7 @@ export function createFigure(box, { onFallback } = {}) {
         character.setTheme(viewerTheme(theme));
       }
       viewer?.stop();
-      await character.show(move, { slow: opts.factor, onCycle: opts.onCycle, alive });
+      await character.show(move, { slow: opts.factor, onCycle: opts.onCycle, side: opts.side, alive });
       if (!alive()) return true;
       el2.classList.add('hidden'); el3.classList.add('hidden'); elC.classList.remove('hidden');
       mode = 'character';
@@ -80,11 +80,11 @@ export function createFigure(box, { onFallback } = {}) {
   }
 
   // factor = 시간 배수(1 = 실제 박자). onCycle(n) = 3D 인형이 n 바퀴째(횟수 세기) — 2D 에서는 부르지 않는다.
-  async function show(ex, { factor = 2, onCycle } = {}) {
+  async function show(ex, { factor = 2, onCycle, side } = {}) {
     const my = ++token;
     if (!has3d(ex.poseId)) { show2d(ex, { factor }); return mode; }
     stick.stop();
-    if (await showCharacter(ex, { factor, onCycle }, () => my === token)) return mode;
+    if (await showCharacter(ex, { factor, onCycle, side }, () => my === token)) return mode;
     if (my !== token) return mode;
     if (!figureMotion(ex.poseId)) { show2d(ex, { factor }); return mode; }
     character?.stop();

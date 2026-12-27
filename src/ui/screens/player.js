@@ -2,7 +2,7 @@
 // 가로(아이패드)·세로(휴대폰) 둘 다: 배치는 아래 CSS 의 @media (orientation: portrait) 로만 바꾼다. 크기 값은 uiconfig.UI.
 import { byId } from '../../data/exercises.js';
 import { referenceVideo } from '../../data/videos.js';
-import { compileSession } from '../../domain/timeline.js';
+import { compileSession, sideNow } from '../../domain/timeline.js';
 import { createTimer } from '../../engine/timer.js';
 import { cueFor } from '../../engine/cues.js';
 import { STICKMAN_CSS } from '../components/stickman.js';
@@ -202,7 +202,8 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     const factor = motionFactor({ kind: s.kind, slow });
     const counting = isReps3d(s);
     // 같은 동작·같은 속도면 이어 보여 준다. 세는 중이면 세트(단계)마다 새로.
-    const key = `${s.exerciseId}|${factor}|${counting ? st.index : '-'}`;
+    const side = sideNow(steps, st.index); // 한쪽씩 하는 동작은 지금 하는(곧 할) 쪽으로 그림도 뒤집음
+    const key = `${s.exerciseId}|${factor}|${side ?? ''}|${counting ? st.index : '-'}`;
     if (key === figKey && !force) return;
     const sameSet = counting && figKey.endsWith(`|${st.index}`) && figKey.startsWith(`${s.exerciseId}|`);
     figKey = key;
@@ -212,7 +213,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     showBig();
     if (counting && repDisplay({ count: reps, target: s.reps }).done) { figure.stop(); $('nudge').style.opacity = '1'; return; }
     figure.show(ex, {
-      factor,
+      factor, side,
       onCycle: counting ? n => {
         reps = base + n;
         audio.play('rep');

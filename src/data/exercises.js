@@ -172,9 +172,9 @@ const SPIN = [
     levels: [R(2, 4, 30), R(3, 4, 30), R(3, 5, 30), R(3, 6, 30), R(3, 8, 30)] }),
 ];
 
-// 새 동작: 1급 필수 백워드 업라이트 스핀(오른발 축, 3회전 이상). 그림 spinAxis 는 오른발로 서는 모양이라 그대로 씀.
+// 새 동작: 1급 필수 백워드 업라이트 스핀(오른발 축, 3회전 이상). 그림 backspin = 오른발 앞꿈치 축, 왼발은 오른 정강이 앞.
 SPIN.push(
-  ex({ id: 'S10', name: '백스핀 자세 버티기', category: 'spin', elements: ['upright'], mode: 'hold', poseId: 'spinAxis',
+  ex({ id: 'S10', name: '백스핀 자세 버티기', category: 'spin', elements: ['upright'], mode: 'hold', poseId: 'backspin',
     checkpoints: ['오른발 앞꿈치로 서기', '왼발은 오른 정강이 앞', '상체는 앞쪽에 두기'],
     levels: [L(2, 10, 20), L(3, 10, 20), L(3, 15, 20), L(3, 20, 20), L(4, 20, 20)] }),
   ex({ id: 'S11', name: '스핀 패드 백스핀', category: 'spin', elements: ['upright'], mode: 'reps',
