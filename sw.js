@@ -1,6 +1,6 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-4665c8d2a0b9';
+const VERSION = 'v-1c210b6f7d7a';
 const FILES = [
   "./",
   "index.html",
@@ -10,6 +10,18 @@ const FILES = [
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/maskable-512.png",
+  "designs/r1/A_play.jpg",
+  "designs/r1/A_today.jpg",
+  "designs/r1/B_play.jpg",
+  "designs/r1/B_today.jpg",
+  "designs/r1/C_play.jpg",
+  "designs/r1/C_today.jpg",
+  "designs/r1/D_play.jpg",
+  "designs/r1/D_today.jpg",
+  "designs/r1/E_play.jpg",
+  "designs/r1/E_today.jpg",
+  "designs/r1/F_play.jpg",
+  "designs/r1/F_today.jpg",
   "vendor/anthropic-sdk-0.133.0.js",
   "vendor/fonts/PretendardVariable-ksx-1.3.9.woff2",
   "vendor/tailwind-3.4.17.js",
@@ -53,8 +65,8 @@ const FILES = [
   "src/data/character/ropeAlt.json",
   "src/data/character/ropeBoth.json",
   "src/data/character/salchowEntry.json",
-  "src/data/character/seatSpin.json",
   "src/data/character/seatedFold.json",
+  "src/data/character/seatSpin.json",
   "src/data/character/shoulderStretch.json",
   "src/data/character/sideBend.json",
   "src/data/character/sidePlank.json",
@@ -82,6 +94,7 @@ const FILES = [
   "src/data/character/waltzJump.json",
   "src/data/character/wideFold.json",
   "src/data/characters.js",
+  "src/data/designs.js",
   "src/data/exercises.js",
   "src/data/level2.js",
   "src/data/motions-video.js",
