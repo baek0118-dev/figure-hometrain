@@ -22,6 +22,15 @@ export const DEFAULT_SETTINGS = {
   iceWeek: null,          // { weekStart: 월요일, hours } 이번 주 빙상 시간 (엄마가 설정에서)
 };
 
+// 백업 파일 안쪽 검사 — 깨진 기록이 하나라도 저장되면 메뉴·달력이 열리지 않는다
+const isObj = x => x != null && typeof x === 'object' && !Array.isArray(x);
+const isDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
+const optional = (x, ok) => x == null || ok(x);
+const validSession = s => isObj(s) && typeof s.id === 'string' && isDate(s.date)
+  && ['results', 'planned'].every(k => optional(s[k], v => Array.isArray(v) && v.every(isObj)));
+const validDay = ([key, d]) => isDate(key) && isObj(d) && d.date === key && optional(d.note, v => typeof v === 'string')
+  && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && optional(d.updatedAt, Number.isFinite);
+
 const byTime = (a, b) => a.date.localeCompare(b.date) || (a.startedAt ?? 0) - (b.startedAt ?? 0);
 
 // 기록을 처음부터 다시 돌려 진도 계산 (빼기 기록 → 평가 순)
@@ -55,10 +64,11 @@ export function createRepo(store) {
     return writeSessions(list);
   }
 
-  function stampLater(sessionId) {
-    const list = sessions().map(s => (s.id === sessionId ? { ...s, journalChecked: true, stamp: true } : s));
-    return writeSessions(list);
-  }
+  // 하루 기록(일지·빙상 시간) — 설계 2026-12-27 §6. { [날짜]: { date, note, iceMin, updatedAt } }
+  const days = () => store.get('days', {});
+  const day = date => days()[date] ?? null;
+  const saveDay = (date, patch) => store.set('days', { ...days(), [date]: { ...day(date), ...patch, date, updatedAt: Date.now() } }, { backup: true });
+  const stampDay = date => writeSessions(sessions().map(s => (s.date === date ? { ...s, journalChecked: true, stamp: true } : s)));
 
   const progress = () => store.get('progress') ?? replayProgress(sessions());
   const stats = () => store.get('stats') ?? rebuildStats(sessions());
@@ -71,23 +81,48 @@ export function createRepo(store) {
       schemaVersion: SCHEMA_VERSION,
       exportedAt: new Date().toISOString(),
       sessions: sessions(),
+      days: days(),
       settings: store.get('settings', {}),
     };
   }
 
-  function importJson(obj) {
+  // 지금 있는 기록·도장·평가가 백업에 없으면(옛 파일을 골랐을 때) force 없이는 바꾸지 않는다
+  function importJson(obj, { force = false } = {}) {
     if (obj?.app !== APP) return { ok: false, error: 'notOurs' };
     if (!(obj.schemaVersion <= SCHEMA_VERSION)) return { ok: false, error: 'newerVersion' };
-    if (!Array.isArray(obj.sessions) || (obj.settings != null && typeof obj.settings !== 'object')) {
+    if (!Array.isArray(obj.sessions) || !obj.sessions.every(validSession)
+      || (obj.settings != null && !isObj(obj.settings))
+      || (obj.days != null && !(isObj(obj.days) && Object.entries(obj.days).every(validDay)))) {
       return { ok: false, error: 'broken' };
     }
+    const newDays = obj.days ?? {};
+    const inBackup = new Map(obj.sessions.map(s => [s.id, s]));
+    const lost = sessions().filter(s => {
+      const b = inBackup.get(s.id);
+      return !b || (s.stamp && !b.stamp) || (s.evaluation && !b.evaluation);
+    }).length
+      + Object.values(days()).filter(d => {
+        const b = newDays[d.date];
+        if (!b) return !!(d.note || d.iceMin);
+        return d.updatedAt > (b.updatedAt ?? 0) && (d.note !== b.note || d.iceMin !== b.iceMin);
+      }).length;
+    if (lost && !force) return { ok: false, error: 'wouldLose', lost };
+    // 하나라도 실패하면 반쪽만 바뀌지 않게 되돌린다
+    const before = Object.fromEntries(['days', 'days.bak', 'sessions.bak'].map(k => [k, store.get(k)]));
+    const rd = store.set('days', newDays, { backup: true });
+    if (!rd.ok) return rd;
     const r = writeSessions([...obj.sessions].sort(byTime));
-    if (!r.ok) return r;
+    if (!r.ok) {
+      // 방금 커진 .bak 을 먼저 비워야 원래 일지가 들어갈 자리가 반드시 생긴다(세션 원본은 안 바뀐 상태)
+      for (const k of ['days.bak', 'sessions.bak']) store.remove(k);
+      for (const [k, v] of Object.entries(before)) if (v == null) store.remove(k); else store.set(k, v);
+      return r;
+    }
     store.set('settings', obj.settings ?? {});
     return { ok: true, sessions: obj.sessions.length };
   }
 
   const rebuild = () => refreshCaches(sessions());
 
-  return { sessions, saveSession, stampLater, progress, stats, settings, saveSettings, exportJson, importJson, rebuild };
+  return { sessions, saveSession, days, day, saveDay, stampDay, progress, stats, settings, saveSettings, exportJson, importJson, rebuild };
 }

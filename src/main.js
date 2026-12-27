@@ -1,5 +1,6 @@
 // 앱 시작 — 저장소·소리·화면을 묶는다.
 import { createStore } from './app/store.js';
+import { createBackup } from './app/backup.js';
 import { createLocalStore } from './storage/local.js';
 import { createRepo } from './storage/repo.js';
 import { createAudio } from './engine/audio.js';
@@ -11,6 +12,7 @@ import { mountStart } from './ui/screens/start.js';
 import { mountMenu } from './ui/screens/menu.js';
 import { mountPlayer } from './ui/screens/player.js';
 import { mountEvaluate } from './ui/screens/evaluate.js';
+import { mountJournal } from './ui/screens/journal.js';
 import { mountStats } from './ui/screens/stats.js';
 import { mountSettings } from './ui/screens/settings.js';
 import { createMediaStore } from './storage/media.js';
@@ -28,6 +30,7 @@ const sandbox = params.get('sandbox') === '1';
 const local = createLocalStore(globalThis.localStorage, sandbox ? { prefix: 'yuha-test.' } : {});
 if (sandbox) document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;right:6px;bottom:6px;z-index:99;padding:2px 8px;border-radius:8px;background:#7e22ce;color:#fff;font:700 13px sans-serif;pointer-events:none">🧪 시험 모드</div>');
 const repo = createRepo(local);
+const backup = createBackup({ repo, today });
 const audio = createAudio();
 const wake = createWakeLock();
 // AI (설계 §10): SDK 는 필요할 때만 불러온다. 키는 이 기기에만(local 'ai.key').
@@ -99,8 +102,10 @@ mountStart(screens.start, {
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
 
+const journal = mountJournal(document.getElementById('journal'), { repo, local, today });
+
 const evaluate = mountEvaluate(document.getElementById('modal'), {
-  repo,
+  repo, backup, journal,
   onEvaluated: session => { coach.afterSession(session).then(r => store.set({ aiStatus: r.status })).catch(() => {}); },
   onDone: () => { rebuildPlan(); store.set({ screen: 'stats' }); },
 });
@@ -114,15 +119,15 @@ const player = mountPlayer(screens.player, {
 });
 
 mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan,
+  store, repo, today, rebuildPlan, backup, journal,
   onStart: () => {
     store.set({ screen: 'player' });
     player.begin(store.get().plan);
   },
 });
 
-mountStats(screens.stats, { store, repo, today });
-mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan });
+mountStats(screens.stats, { store, repo, today, journal });
+mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup });
 
 // 공원에서 끝낸 운동의 AI 추천: 앱을 열 때·인터넷이 돌아올 때 처리
 const drainAi = () => coach.drain().then(() => { if (store.get().plan) rebuildPlan(); }).catch(() => {});

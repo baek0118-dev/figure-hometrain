@@ -8,13 +8,14 @@ import { CAT_KO, CAT_EN, PLACE_KO, MODE_BADGE, esc, amountText, minutes } from '
 import { weekday } from '../../domain/dates.js';
 import { icon, catDot } from '../icons.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
+import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const SHORT_OPTIONS = [[null, '평소'], [25 * 60, '25분'], [15 * 60, '15분']];
 const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, onStart }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, onStart }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -60,22 +61,22 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, onStart }) {
       cards.push(notice('오늘은 쉬어도 괜찮아. 몸도 쉬어야 커!', small('restLight', '스트레칭만', true) + small('restDismiss', '그래도 운동')));
     }
     // 이번 주 빙상 + 앱 운동이 주 10시간을 넘으면 (화면 2차 3단계). 쉬는 날·스트레칭만인 날은 안 띄움.
-    const load = weeklyLoad({ date: today(), sessions: repo.sessions(), settings: repo.settings() });
+    const load = weeklyLoad({ date: today(), sessions: repo.sessions(), settings: repo.settings(), days: repo.days() });
     if (!plan.restDay && !plan.stretchOnly && load.over && !st.loadDismissed && !st.restDismissed) {
       cards.push(notice(esc(loadMessage(load)), small('restLight', '스트레칭만', true) + small('loadDismiss', '그래도 운동')));
-    } else if (!plan.restDay && !plan.stretchOnly && !load.iceEntered && !st.iceDismissed) {
-      cards.push(notice('이번 주 빙상 시간을 적어 주세요 <span class="text-muted font-medium">(엄마 · 설정)</span>', small('settings', '적으러 가기', true) + small('iceLater', '다음에')));
     }
     if (st.updateReady) {
       cards.push(`<button data-action="update" class="w-full rounded-2xl px-5 py-3 bg-accent text-white text-left text-lg font-bold flex items-center gap-3">${icon('sparkle')}새 버전이 있어요 — 눌러서 새로고침</button>`);
     }
     if (backupDue() && !st.backupDismissed) {
-      cards.push(notice('이번 주 기록을 백업해 둘까요? (엄마)', small('settings', '백업하러 가기', true) + small('backupLater', '다음에')));
+      cards.push(notice('이번 주 기록을 클라우드에 보관해 둘까?' + ` <span class="text-muted font-medium">${esc(BACKUP_HINT)}</span>`, small('backup', '보관하기', true) + small('backupLater', '다음에')));
     }
-    const pending = repo.sessions().filter(s => s.date === today() && !s.stamp);
-    if (pending.length) {
-      cards.push(`<button data-action="stamp" data-session="${esc(pending.map(x => x.id).join(','))}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
-        <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">노트에 일지 썼으면 눌러서 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
+    // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
+    if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
+      cards.push(`<button data-action="journal" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
+        <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰고 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
+    } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
+      cards.push(notice('오늘 빙상 연습도 했어?', small('journal', '적기', true) + small('iceLater', '다음에')));
     }
     if (plan.aiMeta?.cheer) cards.push(`<div class="text-lg font-semibold">${esc(plan.aiMeta.cheer)}</div>`);
     return cards.join('');
@@ -83,7 +84,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, onStart }) {
 
   // 기록 3개 이상인데 백업한 지 7일 넘었으면 (설계 §3.1)
   function backupDue() {
-    const n = repo.sessions().length;
+    const n = repo.sessions().length + Object.keys(repo.days()).length;
     const last = repo.settings().lastBackupAt;
     return n >= 3 && (!last || Date.parse(today()) - Date.parse(last) >= 7 * 86400000);
   }
@@ -258,10 +259,11 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, onStart }) {
       case 'iceLater': store.set({ iceDismissed: true }); render(); break;
       case 'restStretch': store.set({ restStretch: true }); rebuildPlan(); break;
       case 'restBack': store.set({ restStretch: false }); rebuildPlan(); break;
+      case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;
       case 'backupLater': store.set({ backupDismissed: true }); break;
       case 'toggleAi': editSlot = null; store.set({ useRule: !st.useRule }); rebuildPlan(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
-      case 'stamp': b.dataset.session.split(',').forEach(id => repo.stampLater(id)); flash('도장 쾅! 일지까지 최고야'); break;
+      case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
       case 'stats': store.set({ screen: 'stats' }); break;
       case 'settings': store.set({ screen: 'settings' }); break;
       case 'start': editSlot = null; onStart(); break;

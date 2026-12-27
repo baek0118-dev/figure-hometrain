@@ -5,13 +5,14 @@ import { sessionXp, rebuildStats } from '../../domain/xp.js';
 import { milestones, partialMessage } from '../../domain/cheer.js';
 import { CAT_KO, esc, minutes, plain } from '../format.js';
 import { icon, catDot } from '../icons.js';
+import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const RPE = [['light', '🪶', '깃털처럼 가벼움'], ['right', '🎯', '딱 적당했어!'], ['hard', '🌋', '땀 뻘뻘 완전 지침']];
 const DIF = [['easy', '👍', '혼자서도 척척!'], ['confusing', '🤔', '조금 헷갈렸음'], ['hard', '😵', '아직 너무 어려워']];
 const NEXT_MODE = { progress: '내일은 레벨업 데이!', recovery: '내일은 회복 데이 — 몸을 풀어 주자', normal: '내일도 지금처럼 즐겁게' };
 
-export function mountEvaluate(el, { repo, onDone, onEvaluated }) {
-  let session = null, step = 1, rpe = null, before = null, levelsBefore = {};
+export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }) {
+  let session = null, step = 1, rpe = null, before = null, levelsBefore = {}, backupMsg = '', stamped = false;
 
   // 고르기 버튼: 표정 그림은 둥근 바탕 안에 작게(디자인 A, 2026-10-26), 원거리 원터치 크기는 그대로
   const bigBtn = (action, value, face, label) => `
@@ -51,8 +52,13 @@ export function mountEvaluate(el, { repo, onDone, onEvaluated }) {
         <div class="flex gap-5 short:gap-3 portrait:flex-col portrait:w-full portrait:gap-3">${DIF.map(([v, i, l]) => bigBtn('dif', v, i, l)).join('')}</div>`;
     } else {
       body = `${summary()}
-        <div class="text-base text-muted flex items-center gap-2">${icon('book')}노트에 일지 쓰면 메뉴에서 도장 받을 수 있어</div>
-        <button data-action="close" class="mt-2 h-20 short:h-14 px-12 portrait:px-8 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-ink text-bg flex items-center gap-3">${icon('chart')}내 스탯 보기</button>`;
+        ${stamped ? `<div class="text-xl short:text-lg font-semibold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>` : ''}
+        <div class="mt-2 flex flex-wrap justify-center gap-3">
+          ${stamped ? '' : `<button data-action="journal" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-accent text-white flex items-center gap-3">${icon('book')}일지 쓰기</button>`}
+          <button data-action="backup" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('save')}클라우드에 보관</button>
+          <button data-action="close" class="h-20 short:h-14 px-12 portrait:px-8 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-ink text-bg flex items-center gap-3">${icon('chart')}내 스탯 보기</button>
+        </div>
+        <div data-ref="backupMsg" class="text-lg short:text-base font-semibold ${backupMsg ? 'text-accent' : 'text-muted'} -mt-4 short:mt-0">${esc(backupMsg || `보관: ${BACKUP_HINT}`)}</div>`;
     }
     el.innerHTML = `
       <div class="fixed inset-0 z-50 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
@@ -65,7 +71,7 @@ export function mountEvaluate(el, { repo, onDone, onEvaluated }) {
 
   function open(s) {
     session = { ...s };
-    step = 1; rpe = null;
+    step = 1; rpe = null; backupMsg = ''; stamped = false;
     const others = repo.sessions().filter(x => x.id !== s.id);
     before = rebuildStats(others);
     levelsBefore = { ...repo.progress().levels };
@@ -84,6 +90,16 @@ export function mountEvaluate(el, { repo, onDone, onEvaluated }) {
         step = 3; // 요약
         break;
       case 'back': step -= 1; break;
+      case 'journal': {
+        const s = session;
+        journal.open(s.date, r => { if (session === s) { stamped = stamped || r.stamped; render(); } });
+        return;
+      }
+      case 'backup': {
+        const s = session;
+        backup.run().then(r => { if (session === s && BACKUP_MSG[r]) { backupMsg = BACKUP_MSG[r]; render(); } });
+        return;
+      }
       case 'close': { const s = session; session = null; render(); onDone(s); return; }
       default: break;
     }

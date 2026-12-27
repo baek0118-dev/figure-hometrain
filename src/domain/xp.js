@@ -51,7 +51,7 @@ export function statLevel(xp) {
 }
 
 // 달력: 'stamp' 도장 / 'done' 운동했지만 일지 전 / 'none' 빈칸 (빠진 날 개념 없음)
-export function monthGrid(year, month, sessions) {
+export function monthGrid(year, month, sessions, dayLogs = {}) {
   const p = n => String(n).padStart(2, '0');
   const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const first = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
@@ -59,6 +59,10 @@ export function monthGrid(year, month, sessions) {
   for (const s of sessions) {
     if (s.stamp) state[s.date] = 'stamp';
     else if (!state[s.date]) state[s.date] = 'done';
+  }
+  for (const [date, d] of Object.entries(dayLogs)) {
+    if (d.note) state[date] = 'stamp';
+    else if (d.iceMin && !state[date]) state[date] = 'done';
   }
   const cells = Array(first).fill(null);
   for (let d = 1; d <= days; d++) {

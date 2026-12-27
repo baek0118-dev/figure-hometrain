@@ -1,7 +1,7 @@
 // LocalStorage 래퍼 — 설계 §2.5. 키 접두사 'yuha.', 스키마 버전, 백업, 오류는 던지지 않고 돌려준다.
 // iPad 사파리: 개인정보 보호 모드·저장소 막힘이면 접근 자체가 예외 → 'unavailable'.
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2; // 2: 하루 기록 'days' 추가(2026-12-27). 옛 내용은 그대로 읽힌다
 const PREFIX = 'yuha.'; // 시험 모드(?sandbox=1)는 'yuha-test.' — 진짜 기록과 섞이지 않게
 
 export function createLocalStore(backend = globalThis.localStorage, { now = () => Date.now(), prefix = PREFIX } = {}) {

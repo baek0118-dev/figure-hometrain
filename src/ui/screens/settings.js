@@ -6,6 +6,7 @@ import { icon } from '../icons.js';
 import { autoTrim } from '../../ai/autotrim.js';
 import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
 import { weeklyLoad, weekStartOf, contactLimitFor } from '../../domain/load.js';
+import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const MB = 1024 * 1024;
 const WARN_MB = 100, MAX_MB = 300;
@@ -21,9 +22,10 @@ function videoDuration(blob) {
   });
 }
 
-export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan }) {
+export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup }) {
   let clips = [], est = null, confirmReset = false, msg = '', previewUrl = null;
   let trimEd = null; // { clipId, url, duration, start, end, by }
+  let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
   let planDirty = false; // 메뉴에 영향 주는 설정(키 크는 시기)을 바꿨을 때만 돌아가며 새로 짬 — 엄마가 고친 메뉴 지키기
   const BY_KO = { ai: 'AI', rule: '자동', parent: '직접' };
   const ex4video = EXERCISES.filter(e => CATEGORIES.includes(e.category));
@@ -71,13 +73,13 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
   // 빙상 시간·몸 상태 (화면 2차 3단계, 훈련 내용 검토 §115·118): 주 10시간 안내, 키 크는 시기 착지 40
   function iceCard(s) {
     const date = today();
-    const load = weeklyLoad({ date, sessions: repo.sessions(), settings: s });
+    const load = weeklyLoad({ date, sessions: repo.sessions(), settings: s, days: repo.days() });
     const limit = contactLimitFor({ history: repo.sessions(), date, settings: s });
     const step = (d, name, label) => `<button data-action="ice" data-delta="${d}" class="h-12 w-12 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="${label}">${icon(name)}</button>`;
     return card('Ice & Body', '빙상 시간·몸 상태', `
       <div class="flex items-center gap-3"><div class="text-xl font-bold flex-1 min-w-0">이번 주 빙상 <span class="text-base font-semibold text-muted">월~일</span></div>
         ${step(-0.5, 'minus', '30분 빼기')}<div class="w-24 text-center text-2xl font-bold nums">${load.iceHours}<span class="text-lg text-muted">시간</span></div>${step(0.5, 'plus', '30분 더하기')}</div>
-      <div class="text-lg nums ${load.over ? 'font-bold text-[color:var(--prep)]' : 'text-muted'}">앱 운동 ${load.appHours}시간 · 합계 ${load.totalHours} / ${load.limit}시간${load.iceEntered ? '' : ' · 이번 주는 아직 안 적었어요'}</div>
+      <div class="text-lg nums ${load.over ? 'font-bold text-[color:var(--prep)]' : 'text-muted'}">앱 운동 ${load.appHours}시간 · 합계 ${load.totalHours} / ${load.limit}시간${load.iceEntered ? '' : ' · 이번 주는 아직 안 적었어요'}${load.iceFromDays ? ` · 일지에 적은 빙상 ${load.iceFromDays}시간 포함` : ''}</div>
       <div class="flex gap-3 flex-wrap">${toggle('growthSpurt', !!s.growthSpurt, '요즘 키가 빨리 커요')}</div>
       <div class="text-base text-muted">오늘 점프 착지 상한 <b class="nums">${limit}번</b> · 처음 4주는 45번, 그 뒤 한 주에 10%씩 늘려 60번까지. 키가 빨리 크는 동안은 40번까지로 줄여요. 합계가 주 ${load.limit}시간을 넘으면 메뉴에서 쉬자고 알려 줘요.</div>`);
   }
@@ -131,12 +133,15 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
           ${iceCard(s)}
           ${card('Records', '기록', `
             <div class="flex gap-3 flex-wrap">
-              <button data-action="export" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">백업 저장</button>
+              <button data-action="backup" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white flex items-center gap-2">${icon('save')}클라우드에 보관</button>
               <label class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2 flex items-center cursor-pointer">백업 불러오기<input type="file" accept="application/json,.json" data-action="import" class="hidden"></label>
               <button data-action="rebuild" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">통계 다시 계산</button>
               <button data-action="reset" class="h-12 px-4 rounded-xl text-lg font-semibold ${confirmReset ? 'bg-prep text-onprep' : 'bg-surface2'}">${confirmReset ? '한 번 더 누르면 전부 지워요' : '전체 초기화'}</button>
             </div>
-            <div class="text-base text-muted">기록 ${repo.sessions().length}개 · 백업 파일은 '파일' 앱에 저장해 두세요 (영상은 빠져요).</div>`)}
+            <div class="text-base text-muted">기록 ${repo.sessions().length}개 · 마지막 보관 ${s.lastBackupAt ? esc(s.lastBackupAt) : '아직 없음'}<br>${esc(BACKUP_HINT)} 를 골라 주세요 (영상은 빠져요).</div>
+            ${pendingImport ? `<div class="rounded-2xl bg-surface2 p-4 flex flex-col gap-3"><div class="text-lg font-semibold">지금 기록 ${pendingImport.lost}개가 이 백업에 없거나 옛 내용이에요. 불러오면 사라지고, 설정도 그때 것으로 바뀌어요.</div>
+              <div class="flex gap-3 flex-wrap"><button data-action="importCancel" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white">그만두기</button>
+              <button data-action="importForce" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface">그래도 불러오기</button></div></div>` : ''}`)}
           ${card('AI Coach', 'AI 코치', `
             <div class="text-lg">${key ? `키 저장됨: <span class="nums">${esc(String(key).slice(0, 8))}…</span>` : '키가 없으면 규칙 추천만 써요.'}</div>
             <div class="flex gap-3"><input data-ref="aikey" type="password" autocomplete="off" placeholder="sk-ant-… 붙여 넣기" class="flex-1 h-14 px-4 rounded-2xl bg-surface2 text-xl">
@@ -165,6 +170,14 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     render();
   }
 
+  function doImport(obj, force = false) {
+    const r = repo.importJson(obj, { force });
+    if (r.error === 'wouldLose') { pendingImport = { obj, lost: r.lost }; render(); return; }
+    pendingImport = null;
+    if (r.ok) planDirty = true;
+    flash(r.ok ? `백업 불러오기 완료 (기록 ${r.sessions}개)` : ({ notOurs: '이 앱 백업 파일이 아니에요', newerVersion: '더 새 버전 앱의 백업이에요', broken: '파일이 깨졌어요' }[r.error] ?? '불러오기 실패'));
+  }
+
   const flash = t => { msg = t; render(); setTimeout(() => { if (msg === t) { msg = ''; render(); } }, 3000); };
 
   el.addEventListener('click', async e => {
@@ -175,29 +188,21 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: 'menu' }); break;
       case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt') planDirty = true; render(); break;
       case 'ice': {
-        const cur = weeklyLoad({ date: today(), sessions: [], settings: s }).iceHours;
-        const hours = Math.min(40, Math.max(0, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
+        const { iceHours: cur, iceFromDays } = weeklyLoad({ date: today(), sessions: [], settings: s, days: repo.days() });
+        const hours = Math.min(40, Math.max(iceFromDays, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
         repo.saveSettings({ iceWeek: { weekStart: weekStartOf(today()), hours } });
         render();
         break;
       }
       case 'theme': repo.saveSettings({ theme: b.dataset.value }); store.set({ themeTick: Date.now() }); render(); break;
       case 'testsound': await audio.unlock(); audio.play('count'); setTimeout(() => audio.play('go'), 500); setTimeout(() => audio.play('setDone'), 1200); break;
-      case 'export': {
-        const blob = new Blob([JSON.stringify(repo.exportJson(), null, 1)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `yuha-backup-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.append(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-        repo.saveSettings({ lastBackupAt: new Date().toISOString().slice(0, 10) });
-        flash('백업 파일을 만들었어요');
-        break;
-      }
+      case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;
+      case 'importForce': { const obj = pendingImport.obj; pendingImport = null; doImport(obj, true); break; }
+      case 'importCancel': pendingImport = null; render(); break;
       case 'rebuild': repo.rebuild(); flash('통계를 다시 계산했어요'); break;
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
-        for (const k of ['sessions', 'sessions.bak', 'progress', 'stats', 'settings']) local.remove(k);
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings']) local.remove(k);
         confirmReset = false; flash('전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();
@@ -262,13 +267,13 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       refreshClips();
     }
     if (t.dataset.action === 'import' && t.files?.[0]) {
+      pendingImport = null;
       try {
-        const r = repo.importJson(JSON.parse(await t.files[0].text()));
-        flash(r.ok ? `백업 불러오기 완료 (기록 ${r.sessions}개)` : ({ notOurs: '이 앱 백업 파일이 아니에요', newerVersion: '더 새 버전 앱의 백업이에요', broken: '파일이 깨졌어요' }[r.error] ?? '불러오기 실패'));
+        doImport(JSON.parse(await t.files[0].text()));
       } catch { flash('파일을 읽을 수 없어요'); }
     }
   });
 
-  store.subscribe((st, prev) => { if (st.screen === 'settings' && prev.screen !== 'settings') { render(); refreshClips(); } });
+  store.subscribe((st, prev) => { if (st.screen === 'settings' && prev.screen !== 'settings') { pendingImport = null; render(); refreshClips(); } });
   return { render };
 }

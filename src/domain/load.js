@@ -38,15 +38,18 @@ export const weekStartOf = date => addDays(date, -((weekday(date) + 6) % 7));
 const sessionHours = s => (s.activeSec ?? 0) / 3600;
 const round1 = n => Math.round(n * 10) / 10;
 
+// days = 하루 기록 { [날짜]: { iceMin } } (일지에서). 둘 다 있으면 큰 쪽 — 무리 안내가 늦지 않게.
 // settings.iceWeek = { weekStart: 'YYYY-MM-DD'(월), hours } — 엄마가 설정에서 이번 주 빙상 시간을 적음
-export function weeklyLoad({ date, sessions = [], settings = {} }) {
+export function weeklyLoad({ date, sessions = [], settings = {}, days = {} }) {
   const start = weekStartOf(date);
   const ice = settings.iceWeek;
-  const iceEntered = !!ice && ice.weekStart === start && Number.isFinite(ice.hours);
-  const iceHours = iceEntered ? ice.hours : 0;
+  const iceSet = !!ice && ice.weekStart === start && Number.isFinite(ice.hours);
+  const iceFromDays = round1(Object.entries(days).reduce((t, [d, v]) => (d >= start && d <= date ? t + (v.iceMin ?? 0) : t), 0) / 60);
+  const iceEntered = iceSet || iceFromDays > 0;
+  const iceHours = Math.max(iceSet ? ice.hours : 0, iceFromDays);
   const appHours = round1(sessions.filter(s => s.date >= start && s.date <= date).reduce((t, s) => t + sessionHours(s), 0));
   const totalHours = round1(iceHours + appHours);
-  return { weekStart: start, iceEntered, iceHours, appHours, totalHours, limit: WEEKLY_HOURS_LIMIT, over: totalHours > WEEKLY_HOURS_LIMIT };
+  return { weekStart: start, iceEntered, iceHours, iceFromDays, appHours, totalHours, limit: WEEKLY_HOURS_LIMIT, over: totalHours > WEEKLY_HOURS_LIMIT };
 }
 
 export const loadMessage = ({ totalHours, limit }) =>
