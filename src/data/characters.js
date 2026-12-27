@@ -2,6 +2,7 @@
 // from·to = 한 바퀴로 보여 줄 구간(초), hold = 버티기·시간 동작에서 되풀이할 구간(초, 처음과 끝 자세가 같음), rest = 바퀴 사이 멈춤(초), rep = 끊김 없이 이어지는 동작에서 한 번에 걸리는 시간(초, 횟수 세기용)
 // view = 처음 보는 방향(도, 0 앞·+ 캐릭터 왼쪽), elev = 내려다보는 각도, tall·mid = 화면에 담을 높이, ahead = 골반보다 앞을 가운데로(m)
 // side = 자료가 보여 주는 쪽(버티는 발·아래쪽 팔·흔드는 다리). 반대쪽을 할 때는 좌우를 뒤집어 보여 줌. bar = 잡고 서는 바, bench = 발을 올리는 벤치(윗면 높이 y)
+// pad = 스핀 패드, tramp = 트램펄린(바닥 높이 0 이 매트, 밟으면 눌림), rope = 줄넘기(every 한 바퀴 초, under 발밑을 지나는 때), walk = 바닥이 흘러가는 빠르기(m/초)
 const MOVES = {
   march: { from: 0, to: 2, hold: [0, 2], rest: 0, view: -50, tall: 1.05, mid: 0.8 },
   armCircle: { from: 0, to: 134 / 60, hold: [0, 134 / 60], rest: 0, view: -40, tall: 1.12, mid: 0.86 },
@@ -44,6 +45,21 @@ const MOVES = {
   squatRise: { from: 0, to: 3, hold: [0, 3], rep: 3, rest: 0, view: -55, elev: 6, tall: 1.06, mid: 0.78 },
   calfRaise: { from: 0, to: 2, hold: [0, 2], rep: 2, rest: 0, view: -58, elev: 6, tall: 1.06, mid: 0.8, side: 'L', bar: { x: 0.289, y: 0.746 } },
   singleLegRdl: { from: 0, to: 4, hold: [0, 4], rep: 4, rest: 0, view: 70, elev: 6, tall: 1.08, mid: 0.72, side: 'L' },
+  tuckJump: { from: 0, to: 3, rest: 0.2, view: -35, elev: 6, tall: 1.2, mid: 0.88 },
+  singleTurnJump: { from: 0, to: 5, rest: 0.2, view: 30, elev: 6, tall: 1.2, mid: 0.88 },
+  halfTurn: { from: 0, to: 8, hold: [0, 8], rest: 0, view: 28, elev: 6, tall: 1.05, mid: 0.8, rep: 4 },
+  salchowEntry: { from: 0, to: 5.4, rest: 0.2, view: 55, elev: 6, tall: 1.12, mid: 0.82 },
+  toeloopEntry: { from: 0, to: 5.6, rest: 0.2, view: 60, elev: 6, tall: 1.12, mid: 0.82 },
+  pogo: { from: 0, to: 2, hold: [0, 2], rest: 0, view: -40, elev: 6, tall: 1.1, mid: 0.82 },
+  ropeBoth: { from: 0, to: 2, hold: [0, 2], rest: 0, view: -38, elev: 6, tall: 1.36, mid: 0.84, rope: { every: 0.5, under: 0.375 } },
+  ropeAlt: { from: 0, to: 2, hold: [0, 2], rest: 0, view: -38, elev: 6, tall: 1.36, mid: 0.84, rope: { every: 0.5, under: 0.4 } },
+  trampHalf: { from: 0, to: 5, rest: 0.2, view: 30, elev: 12, tall: 1.46, mid: 0.6, tramp: true },
+  trampFull: { from: 0, to: 6, rest: 0.2, view: 30, elev: 12, tall: 1.46, mid: 0.6, tramp: true },
+  trampSpin: { from: 0, to: 6, rest: 0.2, view: 30, elev: 12, tall: 1.46, mid: 0.6, tramp: true },
+  spinpadSpin: { from: 0, to: 6, rest: 0.2, view: 35, elev: 10, tall: 1.06, mid: 0.8, pad: true },
+  spinpadStop: { from: 0, to: 8, rest: 0.2, view: 35, elev: 10, tall: 1.06, mid: 0.8, pad: true },
+  sideStep: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 12, elev: 6, tall: 1.12, mid: 0.8 },
+  walkBreathe: { from: 0, to: 116 / 60, hold: [0, 116 / 60], rest: 0, view: -52, elev: 6, tall: 1.05, mid: 0.8, walk: 0.4089 },
 };
 
 export function characterFor(poseId) {

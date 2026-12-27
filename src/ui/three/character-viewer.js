@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { build } from './character.js';
 import { mirrorMotion } from './character-mirror.js';
 import { characterHead } from '../../data/characters.js';
+import { createProps } from './character-props.js';
 
 const FRAME_MS = 16, FOV = 26, MAX_MODELS = 2;
 const THEMES = {
@@ -55,6 +56,12 @@ function disposeTree(root) {
   root.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const v of Object.values(m)) if (v?.isTexture) v.dispose(); m.dispose(); } });
 }
 
+async function readMove(file) {
+  const r = await fetch(new URL(`../../data/character/${file}`, import.meta.url));
+  if (!r.ok) throw new Error(`움직임 파일을 못 읽음: ${file}`);
+  return r.json();
+}
+
 export function createCharacterViewer(container) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio ?? 1, 2));
@@ -74,29 +81,7 @@ export function createCharacterViewer(container) {
   const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 96), new THREE.MeshStandardMaterial({ map: woodFloor(), roughness: 0.9 }));
   floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
   scene.add(hemi, sun, sun.target, rim, floor);
-  // 잡고 서는 연습 바(레그 스윙 등). 동작 목록의 bar = { x, y } 자리에 앞뒤로 놓음
-  const bar = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: 0xc89a6b, roughness: 0.6 }), rod = (r, len) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 20), wood); m.castShadow = true; return m; };
-  function placeBar(b, flip) {
-    bar.visible = !!b;
-    if (!b) return;
-    if (!bar.children.length) { const top = rod(0.014, 1.5); top.rotation.x = Math.PI / 2; bar.add(top, rod(0.012, 1), rod(0.012, 1)); }
-    bar.position.set(flip ? -b.x : b.x, b.y, 0);
-    [-0.66, 0.66].forEach((z, i) => { const p = bar.children[i + 1]; p.scale.y = b.y; p.position.set(0, -b.y / 2, z); });
-  }
-  // 발을 올리는 낮은 벤치. bench = { x, y, z } (y = 윗면 높이)
-  const bench = new THREE.Group();
-  function placeBench(b, flip) {
-    bench.visible = !!b;
-    if (!b) return;
-    if (!bench.children.length) {
-      const box = (w, h, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.castShadow = m.receiveShadow = true; return m; };
-      bench.add(box(0.72, 0.03, 0.24), ...[-1, 1].flatMap(sx => [-1, 1].map(sz => { const l = box(0.03, 1, 0.03); l.position.set(sx * 0.31, 0, sz * 0.085); return l; })));
-    }
-    const leg = b.y - 0.03;
-    bench.position.set(flip ? -b.x : b.x, b.y - 0.015, b.z);
-    bench.children.slice(1).forEach(l => { l.scale.y = leg; l.position.y = -0.015 - leg / 2; });
-  }
-  scene.add(bar, bench);
+  const props = createProps(scene, floor);
 
   const models = new Map(); // poseId(뒤집으면 +'~') → { made, path } (최근 것 몇 개만)
   let cur = null, timer = null, az = 0, elv = 6, lastSec = 0;
@@ -105,9 +90,8 @@ export function createCharacterViewer(container) {
     const key = move.poseId + (flip ? '~' : '');
     let m = models.get(key);
     if (!m) {
-      const r = await fetch(new URL(`../../data/character/${move.file}`, import.meta.url));
-      if (!r.ok) throw new Error(`움직임 파일을 못 읽음: ${move.file}`);
-      const data = await r.json(), made = build(flip ? mirrorMotion(data) : data);
+      const data = await readMove(move.file).catch(() => new Promise(ok => setTimeout(ok, 500)).then(() => readMove(move.file))); // 잠깐 끊긴 것이면 한 번 더
+      const made = build(flip ? mirrorMotion(data) : data);
       m = { made, path: pathOf(made) };
     }
     models.delete(key); models.set(key, m);
@@ -115,7 +99,7 @@ export function createCharacterViewer(container) {
     return m;
   }
 
-  function draw(sec) {
+  function draw(sec, elapsed = sec) {
     if (!cur) return;
     lastSec = sec;
     const { model: { made, path }, move } = cur;
@@ -124,7 +108,7 @@ export function createCharacterViewer(container) {
     camera.aspect = w / h; camera.updateProjectionMatrix();
     const f = Math.min(path.length - 1.001, sec * 30), k = Math.floor(f), t = f - k;
     const cx = path[k][0] * (1 - t) + path[k + 1][0] * t, cz = path[k][1] * (1 - t) + path[k + 1][1] * t + (move.ahead ?? 0);
-    made.update(Math.min(sec, made.duration));
+    made.update(Math.min(sec, made.duration)); props.update(made.root, sec, elapsed);
     const a = rad(az), e = rad(elv), d = 0.86 * move.tall / Math.tan(rad(FOV / 2)) / Math.min(1, camera.aspect), y = move.mid;
     sun.position.set(cx + 1.5, 4.2, cz + 2); sun.target.position.set(cx, 0, cz);
     camera.position.set(cx + Math.sin(a) * Math.cos(e) * d, Math.max(0.06, y + Math.sin(e) * d), cz + Math.cos(a) * Math.cos(e) * d);
@@ -140,7 +124,7 @@ export function createCharacterViewer(container) {
     if (!alive()) return;
     if (cur?.move.poseId !== move.poseId || cur.flip !== flip) { az = flip ? -move.view : move.view; elv = move.elev ?? 6; }
     if (cur) scene.remove(cur.model.made.root);
-    cur = { model, move, flip }; scene.add(model.made.root); placeBar(move.bar, flip); placeBench(move.bench, flip);
+    cur = { model, move, flip }; scene.add(model.made.root); props.place(move, flip);
     let past = 0, last = performance.now(), cycle = 0, slowFrames = 0;
     const run = timer = {}; // stop() 뒤나 새 동작이 시작된 뒤에는 이어 그리지 않게
     const tick = () => {
@@ -153,7 +137,7 @@ export function createCharacterViewer(container) {
       if (document.hidden) { next(250); return; }
       const h = characterHead(move, past);
       cover.style.opacity = h.veil.toFixed(2);
-      draw(h.sec);
+      draw(h.sec, past);
       if (h.cycle !== cycle) { cycle = h.cycle; onCycle?.(cycle); }
       next(Math.max(4, FRAME_MS - (performance.now() - now))); // 다 그린 뒤 쉬는 틈을 둬 버튼이 밀리지 않게
     };

@@ -1,0 +1,83 @@
+// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 걸을 때 흘러가는 바닥.
+// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·walk 를 보고 놓는다. 길이는 m.
+import * as THREE from 'three';
+import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
+
+const FLOOR_SIZE = 32; // 마루 원판 지름
+
+export function createProps(scene, floor) {
+  const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; return o; };
+  const wood = mat(0xc89a6b), v = new THREE.Vector3(), q = new THREE.Quaternion();
+  const make = {
+    bar() {
+      const g = new THREE.Group(), rod = (r, len) => mesh(new THREE.CylinderGeometry(r, r, len, 20), wood), top = rod(0.014, 1.5);
+      top.rotation.x = Math.PI / 2; g.add(top, rod(0.012, 1), rod(0.012, 1));
+      return g;
+    },
+    bench() {
+      const g = new THREE.Group(), box = (w, h, d) => mesh(new THREE.BoxGeometry(w, h, d), wood);
+      g.add(box(0.72, 0.03, 0.24));
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const l = box(0.03, 1, 0.03); l.position.set(sx * 0.31, 0, sz * 0.085); g.add(l); }
+      return g;
+    },
+    pad() {
+      const g = new THREE.Group(), disc = mesh(new THREE.CylinderGeometry(0.17, 0.175, 0.024, 48), mat(0x6c7bd9, 0.5)), mark = mat(0xffffff, 0.6);
+      disc.position.y = 0.013; g.add(disc);
+      for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.CircleGeometry(0.012, 20), mark), a = i * Math.PI / 2 + Math.PI / 4; m.rotation.x = -Math.PI / 2; m.position.set(Math.sin(a) * 0.148, 0.0256, Math.cos(a) * 0.148); g.add(m); }
+      return g;
+    },
+    tramp() {
+      const g = new THREE.Group(), R = 0.92, bed = mesh(new THREE.RingGeometry(0.0001, R, 72, 22), mat(0x3c4664, 0.85, { side: THREE.DoubleSide }));
+      bed.geometry.rotateX(-Math.PI / 2); bed.name = 'bed'; bed.castShadow = false; g.add(bed);
+      const rim = mesh(new THREE.TorusGeometry(R + 0.05, 0.055, 16, 80), mat(0x7fa8e0, 0.55)); rim.rotation.x = Math.PI / 2; rim.scale.z = 0.6; g.add(rim);
+      for (let i = 0; i < 6; i++) { const l = mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.3, 14), mat(0xb9c1cf, 0.4)), a = (i + 0.5) * Math.PI / 3; l.position.set(Math.sin(a) * (R + 0.05), -0.17, Math.cos(a) * (R + 0.05)); g.add(l); }
+      return g;
+    },
+    rope() {
+      const g = new THREE.Group(), line = mesh(new THREE.BufferGeometry(), mat(0xe0566f, 0.5)), grip = () => { const m = mesh(new THREE.CapsuleGeometry(0.011, 0.075, 6, 14), mat(0x39406b, 0.5)); m.rotation.z = Math.PI / 2; return m; };
+      line.name = 'line'; line.frustumCulled = false; g.add(line, grip(), grip());
+      return g;
+    },
+  };
+  const made = {};
+  let cur = {};
+
+  function place(move, flip) {
+    cur = move; const sx = flip ? -1 : 1;
+    for (const k of Object.keys(make)) {
+      if (move[k] && !made[k]) { made[k] = make[k](); scene.add(made[k]); }
+      if (made[k]) made[k].visible = !!move[k];
+    }
+    if (move.bar) {
+      const { x, y } = move.bar; made.bar.position.set(sx * x, y, 0);
+      [-0.66, 0.66].forEach((z, i) => { const p = made.bar.children[i + 1]; p.scale.y = y; p.position.set(0, -y / 2, z); });
+    }
+    if (move.bench) {
+      const { x, y, z } = move.bench, leg = y - 0.03; made.bench.position.set(sx * x, y - 0.015, z);
+      made.bench.children.slice(1).forEach(l => { l.scale.y = leg; l.position.y = -0.015 - leg / 2; });
+    }
+    floor.position.y = move.tramp ? -0.32 : 0;
+    floor.material.map.offset.y = 0;
+  }
+
+  // 몸이 움직인 뒤에 부름. sec = 동작 시각, elapsed = 처음부터 지난 시간(바닥 흐름용)
+  function update(root, sec, elapsed) {
+    const at = name => root.getObjectByName(name).getWorldPosition(v).toArray();
+    if (cur.walk) floor.material.map.offset.y = (-cur.walk * elapsed * floor.material.map.repeat.y / FLOOR_SIZE) % 1;
+    if (cur.pad) { root.getObjectByName('footR').getWorldQuaternion(q); v.set(0, 0, 1).applyQuaternion(q); made.pad.rotation.y = Math.atan2(v.x, v.z); }
+    if (cur.tramp) {
+      const r = at('toeR'), l = at('toeL'), depth = Math.max(0, 0.021 - Math.min(r[1], l[1])), cx = (r[0] + l[0]) / 2, cz = (r[2] + l[2]) / 2;
+      const p = made.tramp.getObjectByName('bed').geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), edge = Math.min(1, (0.92 - Math.hypot(x, z)) / 0.12); p.setY(i, -bedDip(depth, Math.hypot(x - cx, z - cz), 0.92) * Math.max(0, edge) - 0.004); }
+      p.needsUpdate = true; made.tramp.getObjectByName('bed').geometry.computeVertexNormals();
+    }
+    if (cur.rope) {
+      const r = at('handR'), l = at('handL'), [line, a, b] = made.rope.children, out = 0.055;
+      r[0] -= out; l[0] += out; a.position.set(...r); b.position.set(...l); r[0] -= 0.045; l[0] += 0.045;
+      const pts = ropePoints(r, l, ropeAngle(cur.rope, sec)).map(p => new THREE.Vector3(...p));
+      line.geometry.dispose(); line.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.006, 8);
+    }
+  }
+  return { place, update };
+}
