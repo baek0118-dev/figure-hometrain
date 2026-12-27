@@ -8,7 +8,7 @@ import { icon, catDot } from '../icons.js';
 const ELEMENTS_KO = { jump: '왈츠 · 살코 · 토룹', spin: '업라이트 스핀', balance: '쓰리턴 · 에지', flex: '스파이럴 · 스플릿' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
-export function mountStats(el, { store, repo, today, journal }) {
+export function mountStats(el, { store, repo, today, journal, home = () => 'menu' }) {
   let ym = null; // [year, month]
   let stamped = false; // 방금 도장 받음(축하 한 줄)
 
@@ -40,11 +40,11 @@ export function mountStats(el, { store, repo, today, journal }) {
     const praise = praiseLines(stats, { year: y, month: m });
     const pending = repo.sessions().some(x => x.date === t && !x.stamp) || !repo.day(t);
     const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>`
-      : pending ? `<button data-action="journal" data-date="${t}" class="card shrink-0 mx-6 portrait:mx-3 mt-1 min-h-[64px] rounded-2xl px-5 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
+      : pending && home() !== 'family' ? `<button data-action="journal" data-date="${t}" class="card shrink-0 mx-6 portrait:mx-3 mt-1 min-h-[64px] rounded-2xl px-5 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
           <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>` : '';
     el.innerHTML = `
       <header class="h-[76px] shrink-0 px-6 portrait:px-3 flex items-center gap-4">
-        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}메뉴</button>
+        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}${home() === 'family' ? '처음' : '메뉴'}</button>
         <div class="text-[28px] font-bold tracking-tight">내 스탯</div>
       </header>
       ${stampCard}
@@ -75,11 +75,13 @@ export function mountStats(el, { store, repo, today, journal }) {
     const b = e.target.closest('[data-action]');
     if (!b) return;
     const [y, m] = ym;
-    if (b.dataset.action === 'back') store.set({ screen: 'menu' });
+    if (b.dataset.action === 'back') store.set({ screen: home() });
     if (b.dataset.action === 'journal') { const { date } = b.dataset; journal.open(date, r => { stamped = r.stamped && date === today(); render(); }); }
     if (b.dataset.action === 'prev') { ym = m === 1 ? [y - 1, 12] : [y, m - 1]; render(); }
     if (b.dataset.action === 'next') { ym = m === 12 ? [y + 1, 1] : [y, m + 1]; render(); }
   });
-  store.subscribe((st, prev) => { if (st.screen === 'stats' && prev.screen !== 'stats') { ym = null; stamped = false; render(); } });
+  store.subscribe((st, prev) => { if (st.screen !== 'stats') return;
+    if (prev.screen !== 'stats') { ym = null; stamped = false; render(); } else if (st.recordsTick !== prev.recordsTick) render();
+  });
   return { render };
 }

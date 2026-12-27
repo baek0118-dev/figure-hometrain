@@ -1,4 +1,4 @@
-// 메뉴 화면 — 설계 메모 2026-10-12-app-flow-ui-design §2.3. 유하 혼자 쓰는 한 화면:
+// 메뉴 화면 — 설계 메모 2026-10-12-app-flow-ui-design §2.3. 아이 혼자 쓰는 한 화면:
 // 위 장소·짧게, 가운데 블록 카드(누르면 그 블록 바꾸기 창), 아래 큰 시작. 가로·세로(portrait:) 둘 다.
 // 모양은 디자인 A 클린 라이트(2026-10-26): 흰 카드·색 점·선 아이콘, 굵기 낮춤.
 import { byId } from '../../data/exercises.js';
@@ -15,7 +15,7 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, onStart }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, onStart, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -38,7 +38,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
         </div>
         <div class="seg">${['home', 'park', 'playground'].map(placeBtn).join('')}</div>
         <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
-        ${iconBtn('stats', 'chart', '내 스탯')}${iconBtn('settings', 'gear', '설정')}
+        ${home() === 'family' ? iconBtn('family', 'back', '이번 주 보기') : ''}${iconBtn('stats', 'chart', '내 스탯')}${home() === 'family' ? '' : iconBtn('settings', 'gear', '설정')}
       </header>`;
   }
 
@@ -72,7 +72,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       cards.push(notice('이번 주 기록을 클라우드에 보관해 둘까?' + ` <span class="text-muted font-medium">${esc(BACKUP_HINT)}</span>`, small('backup', '보관하기', true) + small('backupLater', '다음에')));
     }
     // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
-    if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
+    if (home() === 'family') { /* 일지는 아이가 쓴다 */ } else if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
       cards.push(`<button data-action="journal" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
         <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰고 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
     } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
@@ -268,6 +268,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
       case 'stats': store.set({ screen: 'stats' }); break;
+      case 'family': store.set({ screen: 'family' }); break;
       case 'settings': store.set({ screen: 'settings' }); break;
       case 'start': editSlot = null; onStart(); break;
       default: break;
@@ -277,7 +278,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   store.subscribe((st, prev) => {
     if (st.screen === 'menu' && (st.plan !== prev.plan || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
-      st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed)) render();
+      st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick)) render();
   });
   return { render };
 }

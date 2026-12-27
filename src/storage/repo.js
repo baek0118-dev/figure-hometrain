@@ -4,6 +4,7 @@
 import { SCHEMA_VERSION } from './local.js';
 import { emptyProgress, applyEvaluation, recordRemovals } from '../domain/adapt.js';
 import { rebuildStats } from '../domain/xp.js';
+import { mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
 
 const APP = 'yuha-figure-hometrain';
 
@@ -30,7 +31,20 @@ const optional = (x, ok) => x == null || ok(x);
 const validSession = s => isObj(s) && typeof s.id === 'string' && isDate(s.date)
   && ['results', 'planned'].every(k => optional(s[k], v => Array.isArray(v) && v.every(isObj)));
 const validDay = ([key, d]) => isDate(key) && isObj(d) && d.date === key && optional(d.note, v => typeof v === 'string')
-  && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && optional(d.updatedAt, Number.isFinite);
+  && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && ['updatedAt', 'noteAt', 'iceAt'].every(k => optional(d[k], Number.isFinite));
+
+// 가족이 함께 쓰는 설정(서버로 맞춤)과 값 검사. 나머지 설정(소리·화면·장소·영상)은 기기마다 따로.
+const SHARED = {
+  examDate: isDate,
+  growthSpurt: v => typeof v === 'boolean',
+  iceWed: isDate,
+  iceWeek: v => isObj(v) && isDate(v.weekStart) && Number.isFinite(v.hours),
+  parentNote: v => typeof v === 'string' && v.length <= 200,
+};
+const validShared = ([k, c]) => k in SHARED && isObj(c) && Number.isFinite(c.t) && optional(c.v, SHARED[k]);
+
+// 2026-12-27 전 번호(S-날짜-순서)는 두 기기에서 겹칠 수 있어 시작 시각을 붙여 읽는다. 같은 기록은 어디서 읽어도 같은 번호
+const withFullId = s => (s.startedAt && /^S-\d{4}-\d\d-\d\d-\d+$/.test(s.id) ? { ...s, id: `${s.id}-${s.startedAt.toString(36)}` } : s);
 
 const byTime = (a, b) => a.date.localeCompare(b.date) || (a.startedAt ?? 0) - (b.startedAt ?? 0);
 
@@ -44,8 +58,12 @@ export function replayProgress(sessions) {
   return p;
 }
 
-export function createRepo(store) {
-  const sessions = () => store.get('sessions', []);
+// onWrite: 이 기기에서 기록·설정을 저장할 때마다(서버에서 받은 것을 합칠 때는 아님)
+export function createRepo(store, { now = () => Date.now(), onWrite = () => {} } = {}) {
+  const sessions = () => store.get('sessions', []).map(withFullId);
+  // 고친 시각. 기기 시계가 뒤로 가도 앞서 고친 것보다 늦게 — 아니면 다른 기기가 옛 내용을 되살린다
+  const stamp = (...before) => Math.max(now(), ...before.map(t => (t ?? 0) + 1));
+  let imports = 0; // 백업을 불러온 횟수 — 맞추는 도중에 바뀌면 sync.js 가 멈춘다
 
   function refreshCaches(list) {
     store.set('progress', replayProgress(list));
@@ -59,22 +77,88 @@ export function createRepo(store) {
   }
 
   function saveSession(session) {
-    const list = sessions().filter(s => s.id !== session.id);
-    list.push(session);
+    const all = sessions();
+    const old = all.find(s => s.id === session.id);
+    const list = all.filter(s => s !== old);
+    list.push({ ...session, updatedAt: stamp(old && sessionAt(old)) });
     list.sort(byTime);
     return writeSessions(list);
   }
 
-  // 하루 기록(일지·빙상 시간) — 설계 2026-12-27 §6. { [날짜]: { date, note, iceMin, updatedAt } }
+  // 하루 기록(일지·빙상 시간) — 설계 2026-12-27 §6. { [날짜]: { date, note, noteAt, iceMin, iceAt, updatedAt } }
   const days = () => store.get('days', {});
   const day = date => days()[date] ?? null;
-  const saveDay = (date, patch) => store.set('days', { ...days(), [date]: { ...day(date), ...patch, date, updatedAt: Date.now() } }, { backup: true });
-  const stampDay = date => writeSessions(sessions().map(s => (s.date === date ? { ...s, journalChecked: true, stamp: true } : s)));
+  // noteAt·iceAt: 그 칸을 마지막으로 '바꾼' 시각 — 두 기기 기록을 합칠 때 칸마다 비교(domain/merge.js)
+  function saveDay(date, patch) {
+    const old = day(date);
+    const next = { ...old, ...patch, date, updatedAt: stamp(old?.updatedAt) };
+    for (const [k, at] of [['note', 'noteAt'], ['iceMin', 'iceAt']]) {
+      const was = old?.[k] == null ? undefined : old[at] ?? old.updatedAt; // 옛 기록은 칸 시각이 없다 → 하루 시각을 물려줌
+      if (next[k] !== old?.[k]) next[at] = stamp(was); else if (was != null) next[at] = was;
+    }
+    return store.set('days', { ...days(), [date]: next }, { backup: true });
+  }
+  const stampDay = date => writeSessions(sessions().map(s => (s.date === date && !s.stamp ? { ...s, journalChecked: true, stamp: true, updatedAt: stamp(sessionAt(s)) } : s)));
 
   const progress = () => store.get('progress') ?? replayProgress(sessions());
   const stats = () => store.get('stats') ?? rebuildStats(sessions());
   const settings = () => ({ ...DEFAULT_SETTINGS, ...store.get('settings', {}) });
-  const saveSettings = patch => store.set('settings', { ...store.get('settings', {}), ...patch });
+  const saveSettings = patch => writeSettings({ ...store.get('settings', {}), ...patch });
+  // 값과 고친 시각은 늘 함께: 하나라도 못 쓰면 둘 다 그대로 (값만 바뀌면 맞출 때 옛 값이 이길 수 있다)
+  function putSettings(next, at) {
+    const before = store.get('settingsAt', {});
+    const ra = store.set('settingsAt', at);
+    if (!ra.ok) return ra;
+    const r = store.set('settings', next);
+    if (!r.ok) store.set('settingsAt', before);
+    return r;
+  }
+  // 함께 쓰는 설정은 바뀐 칸에 고친 시각을 남긴다 { [이름]: 시각 }
+  function writeSettings(next) {
+    const old = store.get('settings', {});
+    const at = { ...store.get('settingsAt', {}) }, other = store.get('settingsOther', {});
+    for (const k of Object.keys(SHARED)) if (stableJson(old[k] ?? null) !== stableJson(next[k] ?? null)) at[k] = stamp(at[k], other[k]?.t);
+    return putSettings(next, at);
+  }
+
+  // 서버와 맞추는 것 전부 (sync/sync.js). settingsOther = 이 판이 모르거나 못 쓰는 설정: 안 쓰고 그대로 돌려준다(두 기기가 끝없이 고쳐 쓰지 않게)
+  function syncData() {
+    const s = store.get('settings', {}), at = store.get('settingsAt', {});
+    const shared = Object.fromEntries(Object.keys(SHARED).filter(k => k in s || k in at).map(k => [k, { v: s[k] ?? null, t: at[k] ?? 0 }]));
+    return mergeRecords({ sessions: sessions(), days: days(), shared }, { sessions: [], days: {}, shared: store.get('settingsOther', {}) });
+  }
+
+  // 서버에서 받은 기록 합치기. 지우지 않고, 깨진 기록은 버린다
+  function mergeIn(got) {
+    const cur = syncData();
+    const next = mergeRecords(cur, {
+      sessions: got.sessions.filter(s => validSession(s) && optional(s.updatedAt, Number.isFinite)),
+      days: Object.fromEntries(Object.entries(got.days).filter(validDay)),
+      shared: Object.fromEntries(Object.entries(got.shared).filter(([, c]) => isObj(c) && Number.isFinite(c.t))),
+    });
+    next.sessions.sort(byTime);
+    const differs = k => stableJson(cur[k]) !== stableJson(next[k]);
+    let changed = false;
+    const steps = [
+      ['days', () => store.set('days', next.days, { backup: true })],
+      ['sessions', () => writeSessions(next.sessions)],
+      ['shared', () => {
+        const all = Object.entries(next.shared), cells = all.filter(validShared);
+        const r = putSettings(
+          { ...store.get('settings', {}), ...Object.fromEntries(cells.map(([k, c]) => [k, c.v])) },
+          { ...store.get('settingsAt', {}), ...Object.fromEntries(cells.map(([k, c]) => [k, c.t])) },
+        );
+        return r.ok ? store.set('settingsOther', Object.fromEntries(all.filter(c => !validShared(c)))) : r;
+      }],
+    ];
+    for (const [k, write] of steps) {
+      if (!differs(k)) continue;
+      const r = write();
+      if (!r.ok) return { ...r, changed };
+      changed = true;
+    }
+    return { ok: true, changed };
+  }
 
   function exportJson() {
     return {
@@ -84,11 +168,13 @@ export function createRepo(store) {
       sessions: sessions(),
       days: days(),
       settings: store.get('settings', {}),
+      settingsAt: store.get('settingsAt', {}),
     };
   }
 
   // 지금 있는 기록·도장·평가가 백업에 없으면(옛 파일을 골랐을 때) force 없이는 바꾸지 않는다
-  function importJson(obj, { force = false } = {}) {
+  function importJson(file, { force = false } = {}) {
+    let obj = file;
     if (obj?.app !== APP) return { ok: false, error: 'notOurs' };
     if (!(obj.schemaVersion <= SCHEMA_VERSION)) return { ok: false, error: 'newerVersion' };
     if (!Array.isArray(obj.sessions) || !obj.sessions.every(validSession)
@@ -96,6 +182,7 @@ export function createRepo(store) {
       || (obj.days != null && !(isObj(obj.days) && Object.entries(obj.days).every(validDay)))) {
       return { ok: false, error: 'broken' };
     }
+    obj = { ...obj, sessions: obj.sessions.map(withFullId) };
     const newDays = obj.days ?? {};
     const inBackup = new Map(obj.sessions.map(s => [s.id, s]));
     const lost = sessions().filter(s => {
@@ -119,11 +206,21 @@ export function createRepo(store) {
       for (const [k, v] of Object.entries(before)) if (v == null) store.remove(k); else store.set(k, v);
       return r;
     }
-    store.set('settings', obj.settings ?? {});
+    // 설정의 고친 시각은 백업에 적힌 대로(없으면 가장 옛것) — 옛 백업이 다른 기기의 새 설정을 이기지 않게
+    const settingsIn = Object.fromEntries(Object.entries(obj.settings ?? {}).filter(([k, v]) => !(k in SHARED) || v == null || SHARED[k](v)));
+    putSettings(settingsIn, Object.fromEntries(Object.entries(isObj(obj.settingsAt) ? obj.settingsAt : {}).filter(([k, t]) => k in settingsIn && Number.isFinite(t))));
+    store.remove('settingsOther');
+    // 서버 기록을 처음부터 다시 받아 합치게 — 아니면 옛 백업이 서버의 새 기록을 덮는다
+    imports++;
+    store.remove('sync.state');
     return { ok: true, sessions: obj.sessions.length };
   }
 
   const rebuild = () => refreshCaches(sessions());
 
-  return { sessions, saveSession, days, day, saveDay, stampDay, progress, stats, settings, saveSettings, exportJson, importJson, rebuild };
+  const told = f => (...a) => { const r = f(...a); if (r.ok) onWrite(); return r; };
+  return {
+    sessions, days, day, progress, stats, settings, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
+    saveSession: told(saveSession), saveDay: told(saveDay), stampDay: told(stampDay), saveSettings: told(saveSettings), importJson: told(importJson),
+  };
 }

@@ -1,6 +1,6 @@
 // 3D 동작 — 설계 메모 2026-10-12 §4.1·§5. 손으로 다듬은 시험 동작 3개 + 나머지는 2D 포즈 자동 변환(초안).
 // 각도 규칙은 domain/pose3d.js. 참고 자료(영상·글)는 note 에 이름만 남기고 앱에는 넣지 않는다.
-// 유하: 오른발 착지, 반시계(왼쪽으로) 회전.
+// 아이: 오른발 착지, 반시계(왼쪽으로) 회전.
 import { STAND3, fromPose2d } from '../domain/pose3d.js';
 import { POSES, framesOf, propsOf } from './poses.js';
 

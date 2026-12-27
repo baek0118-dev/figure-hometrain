@@ -8,6 +8,7 @@ import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
 import { ICE_WED_CHOICES } from '../../domain/schedule.js';
 import { weeklyLoad, weekStartOf, contactLimitFor } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
+import { SYNC_KO, LOGIN_KO } from '../sync-text.js';
 
 const MB = 1024 * 1024;
 const WARN_MB = 100, MAX_MB = 300;
@@ -23,7 +24,7 @@ function videoDuration(blob) {
   });
 }
 
-export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup }) {
+export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu' }) {
   let clips = [], est = null, confirmReset = false, msg = '', previewUrl = null;
   let trimEd = null; // { clipId, url, duration, start, end, by }
   let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
@@ -88,6 +89,23 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       <div class="text-base text-muted">오늘 점프 착지 상한 <b class="nums">${limit}번</b> · 처음 4주는 45번, 그 뒤 한 주에 10%씩 늘려 60번까지. 키가 빨리 크는 동안은 40번까지로 줄여요. 합계가 주 ${load.limit}시간을 넘으면 메뉴에서 쉬자고 알려 줘요.</div>`);
   }
 
+  // 가족 연결(두 기기 맞추기) — 가입 화면은 없다. 시험 모드에서는 안 보임
+  function syncCard() {
+    if (!sync) return '';
+    const on = cloud.signedIn();
+    const role = { admin: '관리자', kid: '가족' }[cloud.account()?.role];
+    const btn = (action, label, main = false) => `<button data-action="${action}" class="h-12 px-4 rounded-xl text-lg font-semibold ${main ? 'bg-accent text-white' : 'bg-surface2'}">${label}</button>`;
+    return card('Family', '가족 연결', `
+      <div data-ref="sync" class="text-lg font-semibold">${esc(SYNC_KO(sync.status()))}</div>
+      ${on ? `<div class="flex gap-3 flex-wrap">${btn('syncNow', '지금 맞추기', true)}${btn('logout', '로그아웃')}</div>
+        <div class="text-base text-muted">${role ? `${role} 계정으로 연결됐어요. ` : ''}로그아웃해도 이 기기의 기록은 남아요. 영상과 AI 키는 서버에 올리지 않아요.</div>`
+    : `<form data-ref="login" class="flex flex-col gap-3">
+          <input name="email" type="email" autocomplete="username" autocapitalize="off" placeholder="이메일" aria-label="이메일" class="h-14 px-4 rounded-2xl bg-surface2 text-xl w-full">
+          <input name="password" type="password" autocomplete="current-password" placeholder="비밀번호" aria-label="비밀번호" class="h-14 px-4 rounded-2xl bg-surface2 text-xl w-full">
+          <button type="submit" data-action="login" class="h-14 rounded-2xl text-lg font-bold bg-accent text-white">로그인</button></form>
+        <div class="text-base text-muted">두 기기에서 로그인하면 기록과 일지가 저절로 같아져요. 비밀번호는 저장하지 않아요.</div>`}`);
+  }
+
   function trimEditor() {
     if (!trimEd) return '';
     const t = trimEd;
@@ -118,12 +136,13 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     const key = local.get('ai.key');
     el.innerHTML = `
       <header class="h-[76px] shrink-0 px-6 portrait:px-3 flex items-center gap-4">
-        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}메뉴</button>
+        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}${home() === 'family' ? '처음' : '메뉴'}</button>
         <div class="text-[28px] font-bold tracking-tight">설정 <span class="text-lg font-semibold text-muted">엄마용</span></div>
         ${msg ? `<div class="ml-4 text-lg font-semibold text-accent">${esc(msg)}</div>` : ''}
       </header>
       <div class="scroll-y flex-1 min-h-0 p-6 pt-2 portrait:p-3 grid grid-cols-2 portrait:grid-cols-1 gap-4 content-start">
         <div class="flex flex-col gap-4">
+          ${syncCard()}
           ${card('Sound', '소리', `
             <div class="flex items-center gap-4"><div class="text-xl font-bold w-20">볼륨</div>
               <input data-action="volume" type="range" min="0" max="100" value="${vol}" class="flex-1 h-10"><div class="text-xl nums w-12">${vol}</div></div>
@@ -189,7 +208,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     if (!b) return;
     const s = repo.settings();
     switch (b.dataset.action) {
-      case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: 'menu' }); break;
+      case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: home() }); break;
+      case 'syncNow': sync.run(); break;
+      case 'logout': sync.signOut(); flash('로그아웃했어요. 이 기기의 기록은 그대로예요'); break;
       case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt') planDirty = true; render(); break;
       case 'ice': {
         const { iceHours: cur, iceFromDays } = weeklyLoad({ date: today(), sessions: [], settings: s, days: repo.days() });
@@ -207,8 +228,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'rebuild': repo.rebuild(); flash('통계를 다시 계산했어요'); break;
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
-        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings']) local.remove(k);
-        confirmReset = false; flash('전부 지웠어요'); break;
+        sync?.signOut(); // 먼저: 아니면 서버 기록이 바로 되살아난다
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther']) local.remove(k);
+        confirmReset = false; flash(sync ? '이 기기에서 전부 지웠어요. 서버 기록은 남아 있어요' : '전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();
         if (!/^sk-ant-/.test(v)) { flash('키 모양이 이상해요 (sk-ant- 로 시작)'); break; }
@@ -246,6 +268,22 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     }
   });
 
+  el.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target, b = f.querySelector('button');
+    if (b.disabled) return;
+    b.disabled = true; b.textContent = '로그인하는 중';
+    const r = await cloud.signIn(f.elements.email.value.trim(), f.elements.password.value);
+    if (!r.ok) { // 다시 그리면 적은 글자가 사라지므로 단추와 한 줄만
+      b.disabled = false; b.textContent = '로그인';
+      el.querySelector('[data-ref="sync"]').textContent = LOGIN_KO[r.error] ?? LOGIN_KO.failed;
+      return;
+    }
+    render();
+    await sync.run();
+    if (!document.activeElement?.matches('input, textarea')) render(); // 그 사이 적던 글자를 지키려고
+  });
+
   el.addEventListener('change', async e => {
     const t = e.target;
     const s = repo.settings();
@@ -279,6 +317,11 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     }
   });
 
-  store.subscribe((st, prev) => { if (st.screen === 'settings' && prev.screen !== 'settings') { pendingImport = null; render(); refreshClips(); } });
+  store.subscribe((st, prev) => {
+    if (st.screen !== 'settings') return;
+    if (prev.screen !== 'settings') { pendingImport = null; render(); refreshClips(); return; }
+    const line = st.syncTick !== prev.syncTick && el.querySelector('[data-ref="sync"]'); // 적던 글자를 지키려고 한 줄만
+    if (line) line.textContent = SYNC_KO(sync.status());
+  });
   return { render };
 }

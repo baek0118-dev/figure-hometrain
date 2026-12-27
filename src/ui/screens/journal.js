@@ -6,10 +6,12 @@ import { weekday } from '../../domain/dates.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_ICE_MIN = 480;
-const DRAFTS = 'journal.drafts'; // { [날짜]: { note, iceMin, base } } 저장 전 글, base = 쓰기 시작한 저장본의 updatedAt
+const DRAFTS = 'journal.drafts'; // { [날짜]: { note?, noteAt, iceMin?, iceAt } } 저장 전 글. 손댄 칸만, ...At = 쓰기 시작한 저장본의 시각
+// 저장본에서 그 칸을 고친 시각 (칸이 비었으면 null)
+const cellAt = (d, k) => (d?.[k] == null ? null : d[k === 'note' ? 'noteAt' : 'iceAt'] ?? d.updatedAt ?? 0);
 
-export function mountJournal(el, { repo, local, today }) {
-  let cur = null; // { date, note, iceMin, onClose }
+export function mountJournal(el, { repo, local, today, isAdmin = () => false }) {
+  let cur = null; // { date, note, iceMin, touched: { note, iceMin }, at: { note, iceMin }, onClose }
   let error = '';
 
   const drafts = () => local.get(DRAFTS, {});
@@ -17,12 +19,15 @@ export function mountJournal(el, { repo, local, today }) {
 
   function open(date, onClose) {
     const saved = repo.day(date);
-    const draft = drafts()[date];
+    const draft = isAdmin() ? undefined : drafts()[date]; // 관리자는 아이가 쓰다 만 글을 보지도 지우지도 않는다
     // 쓰던 사이 저장된 기록이 바뀌었으면(백업 불러오기) 어느 쪽도 지우지 않게: 불러온 기록 + 쓰던 글
-    const changed = draft && saved && draft.base !== saved.updatedAt;
-    const from = !draft ? saved : !changed ? draft
-      : { note: [...new Set([saved.note, draft.note])].filter(Boolean).join('\n\n'), iceMin: saved.iceMin };
-    cur = { date, note: from?.note ?? '', iceMin: from?.iceMin ?? 0, isDraft: !!draft, onClose };
+    const at = { note: cellAt(saved, 'note'), iceMin: cellAt(saved, 'iceMin') };
+    const touched = { note: draft?.note != null, iceMin: draft?.iceMin != null };
+    const old = draft && 'base' in draft; // 2026-12-27 첫 판이 남긴 초안: 시각이 하루에 하나
+    const moved = k => saved?.[k] != null && (old ? draft.base !== saved.updatedAt : draft[k === 'note' ? 'noteAt' : 'iceAt'] !== at[k]);
+    const note = !touched.note ? saved?.note : moved('note') ? [...new Set([saved.note, draft.note])].filter(Boolean).join('\n\n') : draft.note;
+    if (touched.iceMin && moved('iceMin')) touched.iceMin = false;
+    cur = { date, note: note ?? '', iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? 0, touched, at, isDraft: !!draft, onClose };
     error = ''; draftLost = false; warned = false;
     render();
   }
@@ -34,12 +39,19 @@ export function mountJournal(el, { repo, local, today }) {
     done?.(result);
   }
 
+  // 손댄 칸만 — 창을 연 사이 다른 기기가 고친 칸을 덮지 않게
+  const patch = () => ({ ...(cur.touched.note ? { note: cur.note } : {}), ...(cur.touched.iceMin ? { iceMin: cur.iceMin } : {}) });
   const readNote = () => { cur.note = el.querySelector('textarea')?.value ?? cur.note; };
   let draftLost = false, warned = false; // 초안을 못 남긴 상태 / 그 사실을 닫기 전에 알렸는지
-  const keepDraft = () => { warned = false; draftLost = !local.set(DRAFTS, { ...drafts(), [cur.date]: { note: cur.note, iceMin: cur.iceMin, base: repo.day(cur.date)?.updatedAt ?? null } }).ok; };
+  const keepDraft = () => {
+    if (isAdmin()) return;
+    warned = false;
+    draftLost = !local.set(DRAFTS, { ...drafts(), [cur.date]: { ...patch(), noteAt: cur.at.note, iceAt: cur.at.iceMin } }).ok;
+  };
   const dropDraft = () => { const { [cur.date]: _, ...rest } = drafts(); local.set(DRAFTS, rest); };
 
   function render() {
+    const admin = isAdmin();
     const [, m, d] = cur.date.split('-').map(Number);
     const step = (delta, name, label) => `<button data-action="jice" data-value="${delta}" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="${label}">${icon(name)}</button>`;
     // 키보드가 아래 절반을 가리므로 창은 위쪽에 붙인다
@@ -48,16 +60,16 @@ export function mountJournal(el, { repo, local, today }) {
         <div class="w-[760px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
           <div class="flex items-center gap-3">
             <div class="flex-1 min-w-0"><div class="text-base short:text-sm font-semibold text-muted">${m}월 ${d}일 ${WD[weekday(cur.date)]}요일 훈련일지</div>
-              <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">${cur.date === today() ? '오늘' : '이날'} 뭐가 잘 됐어?</div></div>
+              <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">${cur.date === today() ? '오늘' : '이날'} ${admin ? '훈련 기록' : '뭐가 잘 됐어?'}</div></div>
             <button data-action="jclose" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
-          <textarea data-ref="note" maxlength="1000" rows="5" placeholder="잘 된 것, 어려웠던 것, 다음에 해 보고 싶은 것" class="w-full short:h-20 p-4 rounded-2xl bg-surface2 text-xl leading-relaxed" style="-webkit-user-select:text;user-select:text">${esc(cur.note)}</textarea>
-          <div class="text-base short:text-sm text-muted">글 상자를 누르고 키보드의 마이크를 누르면 말로 쓸 수 있어${cur.isDraft ? ' · <b class="text-accent">아직 저장 전인 글이야</b>' : ''}</div>
+          ${admin ? `<div class="min-h-[96px] max-h-[45vh] overflow-y-auto p-4 rounded-2xl bg-surface2 text-xl leading-relaxed whitespace-pre-line">${esc(cur.note) || '<span class="text-muted">아직 일지가 없어요</span>'}</div>` : `<textarea data-ref="note" maxlength="1000" rows="5" placeholder="잘 된 것, 어려웠던 것, 다음에 해 보고 싶은 것" class="w-full short:h-20 p-4 rounded-2xl bg-surface2 text-xl leading-relaxed" style="-webkit-user-select:text;user-select:text">${esc(cur.note)}</textarea>
+          <div class="text-base short:text-sm text-muted">글 상자를 누르고 키보드의 마이크를 누르면 말로 쓸 수 있어${cur.isDraft ? ' · <b class="text-accent">아직 저장 전인 글이야</b>' : ''}</div>`}
           <div class="flex items-center gap-3"><div class="text-lg font-semibold flex-1 min-w-0">빙상 연습</div>
             ${step(-30, 'minus', '30분 빼기')}<div class="w-24 text-center text-2xl short:text-xl font-bold nums"><span data-ref="ice">${cur.iceMin / 60}</span><span class="text-lg text-muted">시간</span></div>${step(30, 'plus', '30분 더하기')}</div>
           ${error ? `<div class="text-lg font-semibold text-[color:var(--prep)]">${esc(error)}</div>` : ''}
           <div class="flex gap-3">
-            ${needsStamp(cur.date) ? `<button data-action="jpaper" class="h-16 short:h-12 px-5 rounded-2xl text-lg short:text-base font-semibold bg-surface2 whitespace-nowrap">노트에 썼어요</button>` : ''}
+            ${!admin && needsStamp(cur.date) ? `<button data-action="jpaper" class="h-16 short:h-12 px-5 rounded-2xl text-lg short:text-base font-semibold bg-surface2 whitespace-nowrap">노트에 썼어요</button>` : ''}
             <button data-action="jsave" class="flex-1 h-16 short:h-12 rounded-2xl text-xl short:text-lg font-bold bg-accent text-white flex items-center justify-center gap-2 whitespace-nowrap">${icon('check')}저장</button>
           </div>
         </div>
@@ -66,10 +78,14 @@ export function mountJournal(el, { repo, local, today }) {
 
   function save(paper) {
     readNote();
-    const note = cur.note.trim();
+    if (isAdmin()) { // 관리자는 빙상 시간만
+      if (cur.touched.iceMin && !repo.saveDay(cur.date, { iceMin: cur.iceMin }).ok) { error = '저장 공간이 부족해서 저장하지 못했어요'; render(); return; }
+      close({ saved: cur.touched.iceMin, stamped: false }); return;
+    }
+    const note = cur.note = cur.note.trim();
     if (!paper && !note && !cur.iceMin && !repo.day(cur.date)) { error = '한 줄만 적어 볼까?'; render(); return; }
     let firstStamp = !!note && !repo.day(cur.date)?.note; // 앱 운동이 없는 날(빙상만)도 일지를 처음 쓰면 도장
-    const r = repo.saveDay(cur.date, { note, iceMin: cur.iceMin });
+    const r = repo.saveDay(cur.date, patch());
     if (!r.ok) { error = '저장 공간이 부족해서 저장하지 못했어요. 이 창을 닫지 말고 엄마·아빠에게 보여 줘'; render(); return; }
     dropDraft();
     if ((paper || note) && needsStamp(cur.date)) {
@@ -79,7 +95,7 @@ export function mountJournal(el, { repo, local, today }) {
     close({ saved: true, stamped: firstStamp });
   }
 
-  el.addEventListener('input', () => { if (cur) { readNote(); keepDraft(); } });
+  el.addEventListener('input', () => { if (cur) { cur.touched.note = true; readNote(); keepDraft(); } });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || !cur) return;
@@ -90,7 +106,7 @@ export function mountJournal(el, { repo, local, today }) {
         close({ saved: false, stamped: false }); break;
       case 'jice':
         cur.iceMin = Math.min(MAX_ICE_MIN, Math.max(0, cur.iceMin + Number(b.dataset.value)));
-        readNote(); keepDraft();
+        cur.touched.iceMin = true; readNote(); keepDraft();
         el.querySelector('[data-ref="ice"]').textContent = String(cur.iceMin / 60); // 전체를 다시 그리면 키보드·받아쓰기가 끊긴다
         break;
       case 'jpaper': save(true); break;

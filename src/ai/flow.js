@@ -24,7 +24,8 @@ export function createCoachFlow({ ai, repo, local }) {
 
   // 요청은 처리할 때 최신 기록으로 만든다 (대기열엔 세션 id 만)
   function paramsFor(sessionId) {
-    const session = repo.sessions().find(s => s.id === sessionId);
+    // 대기 목록에는 옛 번호(S-날짜-순서)가 남아 있을 수 있다 — 지금은 뒤에 시작 시각이 붙는다(storage/repo.js)
+    const session = repo.sessions().find(s => s.id === sessionId || s.id.startsWith(`${sessionId}-`));
     if (!session) return null;
     const settings = repo.settings();
     const history = repo.sessions();

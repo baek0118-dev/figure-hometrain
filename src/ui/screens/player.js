@@ -59,6 +59,9 @@ const LAYOUT_CSS = `
     .pl-short-hide { display: none; }
   }`;
 
+// 두 기기가 같은 날 만든 기록이 같은 번호가 되지 않게
+const randomTail = () => Math.random().toString(36).slice(2, 8);
+
 export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish }) {
   let timer = null, steps = [], ticker = null, session = null, figure = null;
   let lastShownSec = null, lastIndex = -1, videoUrl = null, quitTimer = null, bannerUntil = 0;
@@ -322,7 +325,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     const date = today();
     const n = repo.sessions().filter(s => s.date === date).length + 1;
     return {
-      id: `S-${date}-${n}`, date, startedAt: Date.now(), endedAt: null,
+      id: `S-${date}-${n}-${randomTail()}`, date, startedAt: Date.now(), endedAt: null,
       places: plan.places, mode: plan.mode, source: plan.source ?? 'rule', quiet: !!plan.quiet,
       slots: plan.slots,
       planned: plan.items.map(i => ({ exerciseId: i.exerciseId, block: i.block, slot: i.slot, level: i.level, sets: i.sets, workSec: i.workSec, reps: i.reps, restSec: i.restSec, source: i.source })),

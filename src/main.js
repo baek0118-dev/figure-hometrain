@@ -7,8 +7,10 @@ import { createAudio } from './engine/audio.js';
 import { createWakeLock } from './engine/wakelock.js';
 import { autoTheme, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
+import { stableJson } from './domain/merge.js';
 import { buildRulePlan } from './domain/planner.js';
 import { mountStart } from './ui/screens/start.js';
+import { mountFamily } from './ui/screens/family.js';
 import { mountMenu } from './ui/screens/menu.js';
 import { mountPlayer } from './ui/screens/player.js';
 import { mountEvaluate } from './ui/screens/evaluate.js';
@@ -16,6 +18,9 @@ import { mountJournal } from './ui/screens/journal.js';
 import { mountStats } from './ui/screens/stats.js';
 import { mountSettings } from './ui/screens/settings.js';
 import { createMediaStore } from './storage/media.js';
+import { FIREBASE } from './sync/config.js';
+import { createCloud } from './sync/cloud.js';
+import { createSync } from './sync/sync.js';
 import { createAiClient } from './ai/client.js';
 import { createCoachFlow } from './ai/flow.js';
 
@@ -29,7 +34,8 @@ const today = () => localDate(nowDate());
 const sandbox = params.get('sandbox') === '1';
 const local = createLocalStore(globalThis.localStorage, sandbox ? { prefix: 'yuha-test.' } : {});
 if (sandbox) document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;right:6px;bottom:6px;z-index:99;padding:2px 8px;border-radius:8px;background:#7e22ce;color:#fff;font:700 13px sans-serif;pointer-events:none">🧪 시험 모드</div>');
-const repo = createRepo(local);
+let syncSoon = null; // 저장이 이어지면 마지막 것 2초 뒤에 한 번만 맞춤
+const repo = createRepo(local, { onWrite: () => { clearTimeout(syncSoon); syncSoon = setTimeout(() => sync?.auto(), 2000); } });
 const backup = createBackup({ repo, today });
 const audio = createAudio();
 const wake = createWakeLock();
@@ -47,8 +53,29 @@ const ai = createAiClient({
 });
 const coach = createCoachFlow({ ai, repo, local });
 
+// 가족 연결 — docs/plans/2026-12-27-family-sync-plan.md. 시험 모드(sandbox)는 진짜 서버에 연결하지 않는다
+const cloud = createCloud({ config: FIREBASE, local });
+const isAdmin = () => !sandbox && cloud.account()?.role === 'admin';
+const home = () => (isAdmin() ? 'family' : store.get().plan ? 'menu' : 'start'); // 메뉴를 아직 안 짰으면(관리자가 로그아웃) 첫 화면
+// 메뉴를 짤 때 쓰는 것 전부(도장·일지 확인은 메뉴와 상관없음). 달라지면 새로 짠다
+const planKey = () => {
+  const { growthSpurt, iceWed } = repo.settings();
+  return stableJson([growthSpurt, iceWed, repo.sessions().map(({ stamp, journalChecked, updatedAt, ...s }) => s)]);
+};
+let plannedFor = null; // 지금 메뉴를 짤 때의 값 (rebuildPlan)
+const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed }) => {
+  const st = store.get();
+  store.set({ syncTick: (st.syncTick ?? 0) + 1, ...(changed ? { recordsTick: (st.recordsTick ?? 0) + 1 } : {}) });
+  if (isAdmin() && st.screen === 'start') store.set({ screen: 'family' });
+  if (!isAdmin() && st.screen === 'family') store.set({ screen: 'start' });
+  // 착지 상한·요일표 설정이나 훈련 기록이 달라지면 메뉴를 새로 짠다(다른 기기에서 어제 점프했으면 오늘은 점프를 뺀다).
+  // 일지 같은 다른 변화에는 고쳐 둔 메뉴를 그대로 둔다
+  if (planKey() !== plannedFor && st.plan && st.screen !== 'player') rebuildPlan();
+} });
+const syncIfVisible = () => { if (document.visibilityState === 'visible') sync?.auto(); };
+
 const store = createStore({
-  screen: 'start', places: repo.settings().places, short: null,
+  screen: isAdmin() ? 'family' : 'start', places: repo.settings().places, short: null,
   plan: null, removed: [], libTab: 'jump', restDismissed: false, useRule: false, aiAvailable: false, restStretch: false,
 });
 
@@ -71,7 +98,7 @@ store.subscribe((st, prev) => {
 
 // 소리가 끊겼으면(화면 잠금 뒤 등) 다음 터치에서 다시 켬
 document.addEventListener('pointerdown', () => { if (store.get().screen !== 'start' && audio.needsUnlock()) audio.unlock(); }, { capture: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') applyTheme(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyTheme(); syncIfVisible(); } });
 
 // 오늘의 메뉴 (규칙 추천). 시간은 메뉴 길이를 자동으로 바꾸지 않고, 엄마가 고른 '짧게'만 반영.
 function rebuildPlan() {
@@ -79,6 +106,7 @@ function rebuildPlan() {
   if (store.get().flagsDate !== today()) store.set({ flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false });
   const { places, short, restStretch } = store.get();
   const settings = repo.settings();
+  plannedFor = planKey();
   const plan = buildRulePlan({
     date: today(), places,
     quiet: isQuietTime(clockOf(nowDate()), places, settings),
@@ -102,7 +130,7 @@ mountStart(screens.start, {
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
 
-const journal = mountJournal(document.getElementById('journal'), { repo, local, today });
+const journal = mountJournal(document.getElementById('journal'), { repo, local, today, isAdmin });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, journal,
@@ -119,20 +147,25 @@ const player = mountPlayer(screens.player, {
 });
 
 mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, journal,
+  store, repo, today, rebuildPlan, backup, journal, home,
   onStart: () => {
     store.set({ screen: 'player' });
     player.begin(store.get().plan);
   },
 });
 
-mountStats(screens.stats, { store, repo, today, journal });
-mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup });
+mountStats(screens.stats, { store, repo, today, journal, home });
+const family = mountFamily(screens.family, { store, repo, today, journal, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
+mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home });
 
 // 공원에서 끝낸 운동의 AI 추천: 앱을 열 때·인터넷이 돌아올 때 처리
 const drainAi = () => coach.drain().then(() => { if (store.get().plan) rebuildPlan(); }).catch(() => {});
 window.addEventListener('online', drainAi);
 setTimeout(drainAi, 1500);
+window.addEventListener('online', syncIfVisible);
+setInterval(syncIfVisible, 60000);
+if (store.get().screen === 'family') family.render();
+syncIfVisible();
 audio.setVolume(repo.settings().volume / 100);
 
 applyTheme();
@@ -159,4 +192,4 @@ if ('serviceWorker' in navigator) {
 navigator.storage?.persist?.().then(ok => store.set({ persisted: ok })).catch(() => {});
 
 // 디버그·검증용 손잡이
-window.__app = { store, repo, local, audio, wake, today, player, evaluate, ai, coach };
+window.__app = { store, repo, local, audio, wake, today, player, evaluate, ai, coach, sync };

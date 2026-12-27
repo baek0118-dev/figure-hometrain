@@ -1,0 +1,38 @@
+// 두 기기(아이패드·엄마 핸드폰)의 기록 합치기 — 설계 2026-12-27-family-sync-design §2.
+// 순서와 횟수에 상관없이 같은 결과가 나와야 어느 기기에서 먼저 맞춰도 기록이 같아진다. 지우지 않는다.
+
+// 칸 순서와 상관없는 글자 — 두 기기가 같은 기록을 같다고 알아보게 (sync/sync.js 도 씀)
+export const stableJson = x => JSON.stringify(x, (_, v) =>
+  (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]])) : v));
+
+export const sessionAt = s => s.updatedAt ?? Math.max(s.evaluation?.at ?? 0, s.endedAt ?? 0, s.startedAt ?? 0);
+
+// 늦은 쪽. 시각이 같으면 내용으로 정해 두 기기가 다른 답을 내지 않게
+function later(a, b, at) {
+  if (at(a) !== at(b)) return at(a) > at(b) ? a : b;
+  return stableJson(a) >= stableJson(b) ? a : b;
+}
+
+// 칸마다 따로: 일지 글은 아이가, 빙상 시간은 엄마도 고치므로 서로 덮지 않게
+function mergeDay(a, b) {
+  const pick = (value, at) => {
+    const cell = d => ({ v: d[value], t: d[at] ?? (d[value] == null ? 0 : d.updatedAt ?? 0) });
+    const { v, t } = later(cell(a), cell(b), c => c.t);
+    return v == null ? {} : { [value]: v, [at]: t };
+  };
+  return { date: a.date, ...pick('note', 'noteAt'), ...pick('iceMin', 'iceAt'), updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0) };
+}
+
+export function mergeRecords(a, b) {
+  const sessions = new Map(a.sessions.map(s => [s.id, s]));
+  for (const s of b.sessions) sessions.set(s.id, sessions.has(s.id) ? later(sessions.get(s.id), s, sessionAt) : s);
+  const days = { ...a.days };
+  for (const [date, d] of Object.entries(b.days)) days[date] = days[date] ? mergeDay(days[date], d) : d;
+  const shared = { ...a.shared }; // 함께 쓰는 설정 { [이름]: { v, t } }
+  for (const [k, c] of Object.entries(b.shared ?? {})) shared[k] = shared[k] ? later(shared[k], c, x => x.t) : c;
+  return {
+    sessions: [...sessions.values()].sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id)),
+    days,
+    shared,
+  };
+}
