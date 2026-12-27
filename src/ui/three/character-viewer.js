@@ -83,7 +83,20 @@ export function createCharacterViewer(container) {
     bar.position.set(flip ? -b.x : b.x, b.y, 0);
     [-0.66, 0.66].forEach((z, i) => { const p = bar.children[i + 1]; p.scale.y = b.y; p.position.set(0, -b.y / 2, z); });
   }
-  scene.add(bar);
+  // 발을 올리는 낮은 벤치. bench = { x, y, z } (y = 윗면 높이)
+  const bench = new THREE.Group();
+  function placeBench(b, flip) {
+    bench.visible = !!b;
+    if (!b) return;
+    if (!bench.children.length) {
+      const box = (w, h, d) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood); m.castShadow = m.receiveShadow = true; return m; };
+      bench.add(box(0.72, 0.03, 0.24), ...[-1, 1].flatMap(sx => [-1, 1].map(sz => { const l = box(0.03, 1, 0.03); l.position.set(sx * 0.31, 0, sz * 0.085); return l; })));
+    }
+    const leg = b.y - 0.03;
+    bench.position.set(flip ? -b.x : b.x, b.y - 0.015, b.z);
+    bench.children.slice(1).forEach(l => { l.scale.y = leg; l.position.y = -0.015 - leg / 2; });
+  }
+  scene.add(bar, bench);
 
   const models = new Map(); // poseId(뒤집으면 +'~') → { made, path } (최근 것 몇 개만)
   let cur = null, timer = null, az = 0, elv = 6, lastSec = 0;
@@ -127,7 +140,7 @@ export function createCharacterViewer(container) {
     if (!alive()) return;
     if (cur?.move.poseId !== move.poseId || cur.flip !== flip) { az = flip ? -move.view : move.view; elv = move.elev ?? 6; }
     if (cur) scene.remove(cur.model.made.root);
-    cur = { model, move, flip }; scene.add(model.made.root); placeBar(move.bar, flip);
+    cur = { model, move, flip }; scene.add(model.made.root); placeBar(move.bar, flip); placeBench(move.bench, flip);
     let past = 0, last = performance.now(), cycle = 0, slowFrames = 0;
     const run = timer = {}; // stop() 뒤나 새 동작이 시작된 뒤에는 이어 그리지 않게
     const tick = () => {

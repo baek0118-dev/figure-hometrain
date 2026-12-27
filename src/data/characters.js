@@ -1,7 +1,7 @@
 // 발레형 캐릭터가 보여 줄 동작 목록(계획 docs/plans/2026-12-27-character-in-app-plan.md). 관절 검사를 통과한 동작만 넣는다.
-// from·to = 한 바퀴로 보여 줄 구간(초), hold = 버티기·시간 동작에서 되풀이할 구간(초, 처음과 끝 자세가 같음), rest = 바퀴 사이 멈춤(초)
+// from·to = 한 바퀴로 보여 줄 구간(초), hold = 버티기·시간 동작에서 되풀이할 구간(초, 처음과 끝 자세가 같음), rest = 바퀴 사이 멈춤(초), rep = 끊김 없이 이어지는 동작에서 한 번에 걸리는 시간(초, 횟수 세기용)
 // view = 처음 보는 방향(도, 0 앞·+ 캐릭터 왼쪽), elev = 내려다보는 각도, tall·mid = 화면에 담을 높이, ahead = 골반보다 앞을 가운데로(m)
-// side = 자료가 보여 주는 쪽(버티는 발·아래쪽 팔·흔드는 다리). 반대쪽을 할 때는 좌우를 뒤집어 보여 줌. bar = 잡고 서는 바
+// side = 자료가 보여 주는 쪽(버티는 발·아래쪽 팔·흔드는 다리). 반대쪽을 할 때는 좌우를 뒤집어 보여 줌. bar = 잡고 서는 바, bench = 발을 올리는 벤치(윗면 높이 y)
 const MOVES = {
   march: { from: 0, to: 2, hold: [0, 2], rest: 0, view: -50, tall: 1.05, mid: 0.8 },
   armCircle: { from: 0, to: 134 / 60, hold: [0, 134 / 60], rest: 0, view: -40, tall: 1.12, mid: 0.86 },
@@ -15,11 +15,35 @@ const MOVES = {
   backspin: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -25, tall: 1.05, mid: 0.8 },
   threeTurn: { from: 0, to: 4.2, rest: 0.3, view: -40, tall: 1.05, mid: 0.8, side: 'R' },
   plank: { from: 0, to: 3.6, hold: [0, 3.6], rest: 0, view: 68, elev: 8, tall: 0.86, mid: 0.24 },
-  sidePlank: { from: 0, to: 3.6, hold: [0, 3.6], rest: 0, view: 12, elev: 7, tall: 0.9, mid: 0.36, side: 'R' },
+  sidePlank: { from: 0, to: 3.6, hold: [0, 3.6], rest: 0, view: 12, elev: 7, tall: 0.97, mid: 0.36, side: 'R' },
   butterfly: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 25, elev: 10, tall: 0.66, mid: 0.32 },
   seatedFold: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 65, elev: 9, tall: 0.72, mid: 0.24, ahead: 0.3 },
   childPose: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 62, elev: 12, tall: 0.76, mid: 0.18, ahead: 0.24 },
-  breathe: { from: 0, to: 10, hold: [0, 10], rest: 0, view: 65, elev: 16, tall: 0.82, mid: 0.14 },
+  breathe: { from: 0, to: 10, hold: [0, 10], rest: 0, view: 65, elev: 16, tall: 0.92, mid: 0.14 },
+  ankleCircle: { from: 0, to: 9, hold: [0, 9], rest: 0, view: -30, elev: 8, tall: 1.02, mid: 0.78, side: 'R' },
+  catCow: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 68, elev: 8, tall: 0.86, mid: 0.27 },
+  sideQuad: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 118, elev: 14, tall: 0.92, mid: 0.16, side: 'R' },
+  kneeHug: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 72, elev: 12, tall: 0.72, mid: 0.2, ahead: -0.12 },
+  calfStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 72, elev: 6, tall: 1.02, mid: 0.74, side: 'R' },
+  standQuad: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -132, elev: 7, tall: 1.05, mid: 0.8, side: 'R', bar: { x: 0.289, y: 0.746 } },
+  wideFold: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 48, elev: 8, tall: 0.95, mid: 0.45 },
+  benchHam: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 62, elev: 8, tall: 1.05, mid: 0.75, side: 'R', ahead: 0.2, bench: { x: -0.05, y: 0.35, z: 0.56 } },
+  shoulderStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 18, elev: 6, tall: 1.02, mid: 0.8, side: 'R' },
+  sideBend: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 8, elev: 6, tall: 1.16, mid: 0.88, side: 'R' },
+  hollow: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 68, elev: 8, tall: 0.96, mid: 0.24 },
+  superman: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 68, elev: 9, tall: 0.98, mid: 0.22 },
+  releveAxis: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 25, elev: 6, tall: 1.08, mid: 0.82 },
+  seatSpin: { from: 0, to: 4, hold: [0, 4], rest: 0, view: -62, elev: 8, tall: 0.92, mid: 0.52, side: 'L', ahead: 0.12, bar: { x: 0.289, y: 0.526 } },
+  camel: { from: 0, to: 4, hold: [0, 4], rest: 0, view: -72, elev: 7, tall: 1.02, mid: 0.62, side: 'L', bar: { x: 0.289, y: 0.526 } },
+  spiral: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -68, elev: 7, tall: 1.08, mid: 0.7, side: 'L', bar: { x: 0.289, y: 0.746 } },
+  frontSplit: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 55, elev: 9, tall: 0.96, mid: 0.34, side: 'R' },
+  straddle: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 22, elev: 10, tall: 0.94, mid: 0.32 },
+  gluteBridge: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 70, elev: 8, tall: 0.84, mid: 0.22, ahead: -0.1 },
+  lungeStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 72, elev: 7, tall: 0.92, mid: 0.5, side: 'R' },
+  deadBug: { from: 0, to: 6, hold: [0, 6], rep: 3, rest: 0, view: 66, elev: 9, tall: 0.98, mid: 0.28 },
+  squatRise: { from: 0, to: 3, hold: [0, 3], rep: 3, rest: 0, view: -55, elev: 6, tall: 1.06, mid: 0.78 },
+  calfRaise: { from: 0, to: 2, hold: [0, 2], rep: 2, rest: 0, view: -58, elev: 6, tall: 1.06, mid: 0.8, side: 'L', bar: { x: 0.289, y: 0.746 } },
+  singleLegRdl: { from: 0, to: 4, hold: [0, 4], rep: 4, rest: 0, view: 70, elev: 6, tall: 1.08, mid: 0.72, side: 'L' },
 };
 
 export function characterFor(poseId) {
@@ -32,7 +56,7 @@ export function characterHead(move, elapsed) {
   const len = move.to - move.from;
   if (move.hold) {
     const [a, b] = move.hold, t = move.from + elapsed;
-    return { sec: t < b ? t : a + ((t - a) % (b - a)), cycle: 0, veil: 0 };
+    return { sec: t < b ? t : a + ((t - a) % (b - a)), cycle: move.rep ? Math.floor(elapsed / move.rep) : 0, veil: 0 };
   }
   const span = len + move.rest, cycle = Math.floor(elapsed / span), x = elapsed - cycle * span;
   const fade = Math.min(0.12, len / 4);
