@@ -28,6 +28,8 @@ export function amountText(item) {
 }
 
 export const minutes = sec => Math.round(sec / 60);
+// 분 → '1시간 20분' · '40분' · '3시간'
+export const hm = min => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}시간${m ? ` ${m}분` : ''}` : `${m}분`; };
 
 // 응원 글(domain/cheer·xp)의 이모지를 화면에서는 빼고 글만 — 디자인 A(2026-10-26)
 export const plain = s => String(s ?? '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '').replace(/\s{2,}/g, ' ').trim();

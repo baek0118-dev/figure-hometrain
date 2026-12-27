@@ -86,7 +86,7 @@ export function praiseLines(stats, { year, month }) {
   const m = Math.floor((stats.totalActiveSec % 3600) / 60);
   const lines = [`벌써 ${stats.totalSessions}번째 훈련!`];
   if (thisMonth > 0) lines.push(`이번 달 ${thisMonth}번 했어요 ⛸`);
-  lines.push(`지금까지 ${h > 0 ? `${h}시간 ` : ''}${m}분 쌓았어요`);
+  lines.push(`지금까지 지상훈련 ${h > 0 ? `${h}시간 ` : ''}${m}분 쌓았어요`);
   if (stats.totalStamps > 0) lines.push(`일지 도장 ${stats.totalStamps}개 🏅`);
   return lines;
 }

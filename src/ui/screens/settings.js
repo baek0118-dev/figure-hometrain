@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { autoTrim } from '../../ai/autotrim.js';
 import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
 import { ICE_WED_CHOICES } from '../../domain/schedule.js';
-import { weeklyLoad, weekStartOf, contactLimitFor } from '../../domain/load.js';
+import { weeklyLoad, weekStartOf, contactLimitFor, typeIce } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 import { SYNC_KO, LOGIN_KO } from '../sync-text.js';
 
@@ -215,7 +215,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'ice': {
         const { iceHours: cur, iceFromDays } = weeklyLoad({ date: today(), sessions: [], settings: s, days: repo.days() });
         const hours = Math.min(40, Math.max(iceFromDays, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
-        repo.saveSettings({ iceWeek: { weekStart: weekStartOf(today()), hours } });
+        repo.saveSettings(typeIce(weekStartOf(today()), hours));
         render();
         break;
       }

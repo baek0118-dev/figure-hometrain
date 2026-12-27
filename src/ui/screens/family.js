@@ -3,15 +3,11 @@
 import { weekView } from '../../domain/week.js';
 import { addDays, weekday } from '../../domain/dates.js';
 import { SYNC_KO } from '../sync-text.js';
-import { esc } from '../format.js';
+import { esc, hm } from '../format.js';
 import { icon } from '../icons.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const md = d => { const [, m, day] = d.split('-').map(Number); return `${m}월 ${day}일`; };
-export const hm = min => {
-  const h = Math.floor(min / 60), m = min % 60;
-  return h && m ? `${h}시간 ${m}분` : h ? `${h}시간` : `${m}분`;
-};
 
 export function mountFamily(el, { store, repo, today, journal, sync, openMenu }) {
   let back = 0; // 몇 주 전

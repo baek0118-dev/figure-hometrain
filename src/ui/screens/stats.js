@@ -2,7 +2,8 @@
 // 메모 2026-10-12-app-flow-ui-design §2.4: 오늘 일지 도장 카드(평가에서 빼고 여기·메뉴로), 세로에서는 위아래로 쌓기.
 import { statLevel, monthGrid, praiseLines } from '../../domain/xp.js';
 import { CATEGORIES } from '../../domain/validate.js';
-import { CAT_KO, CAT_EN, esc, plain } from '../format.js';
+import { CAT_KO, CAT_EN, esc, plain, hm } from '../format.js';
+import { mileage } from '../../domain/mileage.js';
 import { icon, catDot } from '../icons.js';
 
 const ELEMENTS_KO = { jump: '왈츠 · 살코 · 토룹', spin: '업라이트 스핀', balance: '쓰리턴 · 에지', flex: '스파이럴 · 스플릿' };
@@ -38,6 +39,21 @@ export function mountStats(el, { store, repo, today, journal, home = () => 'menu
         <div class="text-[15px] font-semibold ${c.state !== 'none' ? '' : 'text-muted'} leading-none nums">${c.day}</div><div class="text-lg leading-none h-[18px] flex">${mark}</div>${wrote ? '<span class="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-accent"></span>' : ''}</${canOpen ? 'button' : 'div'}>`;
     };
     const praise = praiseLines(stats, { year: y, month: m });
+    // 쌓인 훈련 시간 — 계획 2026-12-27-time-mileage-plan 2. 줄지 않는 숫자만 보여 준다
+    const mi = mileage({ today: t, sessions: repo.sessions(), days: repo.days(), settings: repo.settings() });
+    const top = Math.max(60, ...mi.recent.map(w => w.totalMin));
+    const weekBars = mi.recent.map((w, i) => `<div class="flex-1 h-full flex items-end" title="${Number(w.start.slice(5, 7))}월 ${Number(w.start.slice(8))}일 주 ${hm(w.totalMin)}"><div class="w-full rounded-t-md" style="height:${Math.max(4, Math.round((w.totalMin / top) * 100))}%;background:${i === mi.recent.length - 1 ? 'var(--accent)' : 'color-mix(in srgb, var(--accent) 35%, transparent)'}"></div></div>`).join('');
+    const timeCard = `<div class="card shrink-0 rounded-3xl px-6 py-5">
+          <div class="kicker">Time</div><div class="text-xl font-bold tracking-tight mb-2">쌓인 훈련 시간</div>
+          <div class="flex items-end gap-5 flex-wrap">
+            <div><div class="text-sm font-semibold text-muted">이번 주</div><div data-ref="weekTime" class="text-[32px] short:text-2xl font-bold tracking-tight nums whitespace-nowrap">${hm(mi.week.totalMin)}</div>
+              <div class="text-sm font-medium text-muted nums whitespace-nowrap">빙상 ${hm(mi.week.iceMin)} · 지상 ${hm(mi.week.groundMin)}</div></div>
+            <div><div class="text-sm font-semibold text-muted">지금까지</div><div data-ref="totalTime" class="text-2xl short:text-xl font-bold nums whitespace-nowrap">${hm(mi.totalMin)}</div>
+              <div class="text-sm font-medium text-muted nums whitespace-nowrap">마일리지 <b data-ref="points" class="text-accent">${mi.points.toLocaleString('ko-KR')}</b>점</div></div>
+          </div>
+          <div class="mt-3 h-14 flex items-end gap-1" aria-label="최근 12주 훈련 시간">${weekBars}</div>
+          <div class="mt-1 flex text-xs font-medium text-muted"><span class="flex-1">11주 전</span><span>이번 주</span></div>
+        </div>`;
     const pending = repo.sessions().some(x => x.date === t && !x.stamp) || !repo.day(t);
     const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>`
       : pending && home() !== 'family' ? `<button data-action="journal" data-date="${t}" class="card shrink-0 mx-6 portrait:mx-3 mt-1 min-h-[64px] rounded-2xl px-5 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
@@ -48,9 +64,12 @@ export function mountStats(el, { store, repo, today, journal, home = () => 'menu
         <div class="text-[28px] font-bold tracking-tight">내 스탯</div>
       </header>
       ${stampCard}
-      <div class="flex-1 min-h-0 grid grid-cols-2 portrait:grid-cols-1 portrait:overflow-y-auto short:overflow-y-auto gap-4 p-6 pt-4 portrait:p-3 portrait:gap-3">
-        <section class="card min-h-0 flex flex-col rounded-3xl px-6 py-5">
-          <div class="kicker">Skills</div><div class="text-xl font-bold tracking-tight mb-1">4대 능력치</div><div class="[&>div:first-child]:border-t-0">${bars}</div>
+      <div class="flex-1 min-h-0 grid grid-cols-2 portrait:grid-cols-1 portrait:auto-rows-max portrait:overflow-y-auto short:auto-rows-max short:overflow-y-auto gap-4 p-6 pt-4 portrait:p-3 portrait:gap-3">
+        <section class="min-h-0 flex flex-col gap-4 portrait:gap-3">
+          ${timeCard}
+          <div class="card min-h-0 flex-1 overflow-y-auto portrait:flex-none portrait:overflow-visible short:flex-none short:overflow-visible rounded-3xl px-6 py-5">
+            <div class="kicker">Skills</div><div class="text-xl font-bold tracking-tight mb-1">4대 능력치</div><div class="[&>div:first-child]:border-t-0">${bars}</div>
+          </div>
         </section>
         <section class="min-h-0 flex flex-col gap-4 portrait:gap-3">
           <div class="card rounded-3xl px-5 py-4">
@@ -63,7 +82,7 @@ export function mountStats(el, { store, repo, today, journal, home = () => 'menu
             <div data-ref="cal" class="grid grid-cols-7 gap-1">${grid.flat().map(cell).join('')}</div>
             <div class="mt-2 text-sm text-muted">날짜를 누르면 그날 일지를 볼 수 있어</div>
           </div>
-          <div class="card rounded-3xl px-6 py-5 flex-1 min-h-0">
+          <div class="card rounded-3xl px-6 py-5 flex-1 min-h-0 overflow-y-auto portrait:flex-none portrait:overflow-visible short:flex-none short:overflow-visible">
             <div class="kicker">So far</div><div class="text-xl font-bold tracking-tight mb-2">지금까지 쌓은 노력</div>
             ${praise.map(l => `<div class="text-lg font-semibold leading-relaxed">${esc(plain(l))}</div>`).join('')}
           </div>

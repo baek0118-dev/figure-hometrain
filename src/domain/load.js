@@ -38,15 +38,24 @@ export const weekStartOf = date => addDays(date, -((weekday(date) + 6) % 7));
 const sessionHours = s => (s.activeSec ?? 0) / 3600;
 const round1 = n => Math.round(n * 10) / 10;
 
+// 엄마가 설정에서 적은 그 주 빙상 시간. 주마다 따로 남긴다 { 'iceWeek-월요일': 시간 } — 한 칸이면 새 주를 적을 때 지난주 누적이 사라지고,
+// 표 하나로 묶으면 두 기기가 다른 주를 적었을 때 한쪽을 잃는다. settings.iceWeek({ weekStart, hours })는 2026-12 판이 남긴 한 주.
+export const ICE_WEEK = /^iceWeek-(\d{4}-\d{2}-\d{2})$/;
+export const typeIce = (weekStart, hours) => ({ [`iceWeek-${weekStart}`]: hours });
+// 적은 시간이 있는 주(월요일) 모두
+export const iceWeeks = s => [...new Set([s.iceWeek?.weekStart, ...Object.keys(s).map(k => k.match(ICE_WEEK)?.[1])].filter(Boolean))];
+export function typedIce(settings, weekStart) {
+  const h = settings[`iceWeek-${weekStart}`] ?? (settings.iceWeek?.weekStart === weekStart ? settings.iceWeek.hours : null);
+  return Number.isFinite(h) ? h : null;
+}
+
 // days = 하루 기록 { [날짜]: { iceMin } } (일지에서). 둘 다 있으면 큰 쪽 — 무리 안내가 늦지 않게.
-// settings.iceWeek = { weekStart: 'YYYY-MM-DD'(월), hours } — 엄마가 설정에서 이번 주 빙상 시간을 적음
 export function weeklyLoad({ date, sessions = [], settings = {}, days = {} }) {
   const start = weekStartOf(date);
-  const ice = settings.iceWeek;
-  const iceSet = !!ice && ice.weekStart === start && Number.isFinite(ice.hours);
+  const typed = typedIce(settings, start), iceSet = typed != null;
   const iceFromDays = round1(Object.entries(days).reduce((t, [d, v]) => (d >= start && d <= date ? t + (v.iceMin ?? 0) : t), 0) / 60);
   const iceEntered = iceSet || iceFromDays > 0;
-  const iceHours = Math.max(iceSet ? ice.hours : 0, iceFromDays);
+  const iceHours = Math.max(typed ?? 0, iceFromDays);
   const appHours = round1(sessions.filter(s => s.date >= start && s.date <= date).reduce((t, s) => t + sessionHours(s), 0));
   const totalHours = round1(iceHours + appHours);
   return { weekStart: start, iceEntered, iceHours, iceFromDays, appHours, totalHours, limit: WEEKLY_HOURS_LIMIT, over: totalHours > WEEKLY_HOURS_LIMIT };
