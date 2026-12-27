@@ -9,7 +9,7 @@ import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const RPE = [['light', '🪶', '깃털처럼 가벼움'], ['right', '🎯', '딱 적당했어!'], ['hard', '🌋', '땀 뻘뻘 완전 지침']];
 const DIF = [['easy', '👍', '혼자서도 척척!'], ['confusing', '🤔', '조금 헷갈렸음'], ['hard', '😵', '아직 너무 어려워']];
-const NEXT_MODE = { progress: '내일은 레벨업 데이!', recovery: '내일은 회복 데이 — 몸을 풀어 주자', normal: '내일도 지금처럼 즐겁게' };
+const NEXT_MODE = { progress: '다음엔 레벨업 데이!', recovery: '다음엔 회복 데이 — 몸을 풀어 주자', normal: '다음에도 지금처럼 즐겁게' };
 
 export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }) {
   let session = null, step = 1, rpe = null, before = null, levelsBefore = {}, backupMsg = '', stamped = false;

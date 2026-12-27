@@ -11,7 +11,7 @@ import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const SHORT_OPTIONS = [[null, '평소'], [25 * 60, '25분'], [15 * 60, '15분']];
-const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요' };
+const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요', noImpact: '오늘은 점프 쉬는 날이야' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
@@ -34,7 +34,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       <header class="shrink-0 px-7 portrait:px-4 short:px-3 pt-4 pb-2 short:py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div class="mr-auto min-w-0">
           <div class="text-base short:text-sm font-semibold text-muted">${dateLine(today())}</div>
-          <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : '오늘도 해 볼까?'}</div>
+          <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
         </div>
         <div class="seg">${['home', 'park', 'playground'].map(placeBtn).join('')}</div>
         <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
@@ -62,7 +62,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
     }
     // 이번 주 빙상 + 앱 운동이 주 10시간을 넘으면 (화면 2차 3단계). 쉬는 날·스트레칭만인 날은 안 띄움.
     const load = weeklyLoad({ date: today(), sessions: repo.sessions(), settings: repo.settings(), days: repo.days() });
-    if (!plan.restDay && !plan.stretchOnly && load.over && !st.loadDismissed && !st.restDismissed) {
+    if (!plan.fullRest && !plan.stretchOnly && load.over && !st.loadDismissed && !st.restDismissed) {
       cards.push(notice(esc(loadMessage(load)), small('restLight', '스트레칭만', true) + small('loadDismiss', '그래도 운동')));
     }
     if (st.updateReady) {
@@ -128,7 +128,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       return row(ex.name, amountText(item), `<button data-action="remove" data-idx="${idx}" class="h-14 px-5 shrink-0 rounded-xl bg-surface text-lg font-semibold flex items-center gap-1.5" aria-label="${esc(ex.name)} 빼기">${icon('minus')}빼기</button>`);
     }).join('') || '<div class="text-lg text-muted p-2">아래에서 담아 보자!</div>';
     const lib = candidatesFor(s.category, { places: st.places, quiet: plan.quiet, hidden: settings.hidden })
-      .filter(ex => !inPlan.has(ex.id))
+      .filter(ex => !inPlan.has(ex.id) && (!plan.noImpact || !ex.impact))
       .map(ex => {
         const it = makeItem(ex, { block: 'main', level: progress.levels?.[ex.id] ?? 1 });
         return row(ex.name, `${amountText(it)}${it.level > 1 ? ` · Lv${it.level}` : ''}${ex.impact ? ' · 강한 착지' : ''}`,
@@ -157,17 +157,20 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       <div class="kicker flex items-center gap-2 mb-1">${catDot('flex', 8)}${CAT_EN.cooldown}</div><div>${rows}</div></div>`;
   }
 
-  // 일요일 완전 휴식 (훈련 내용 검토 §116·132): 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
+  // 완전 휴식(2027-01-04 부터 목요일, 그 전엔 일요일)과 얼음 타는 날: 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
   function restView(st) {
     const tops = topCards(st);
+    const [ico, kicker, title, text] = st.plan.iceDay
+      ? ['sparkle', 'Ice Day', '오늘은 얼음 타는 날', '지상훈련은 쉬고 얼음에 힘을 써요.<br>타고 와서 스트레칭으로 마무리해요.']
+      : ['bed', 'Rest Day', '오늘은 쉬는 날', `${WD[weekday(st.plan.date)]}요일은 빙상도 지상도 모두 쉬어요.<br>푹 쉬어야 몸이 크고 점프도 튼튼해져요.`];
     return `${header(st)}
       <div class="flex-1 min-h-0 scroll-y flex flex-col items-center justify-center gap-3 px-7 portrait:px-4 short:px-3 py-4 short:py-2">
         ${tops ? `<div class="w-[640px] max-w-full flex flex-col gap-2">${tops}</div>` : ''}
         <div class="card rounded-[28px] w-[640px] max-w-full px-10 py-10 portrait:px-6 portrait:py-8 short:py-5 flex flex-col items-center text-center gap-3 short:gap-2">
-          <div class="w-16 h-16 short:w-12 short:h-12 rounded-full flex items-center justify-center text-3xl short:text-2xl text-accent" style="background:color-mix(in srgb, var(--accent) 14%, transparent)">${icon('bed')}</div>
-          <div class="kicker">Rest Day</div>
-          <div class="text-[32px] portrait:text-[28px] short:text-2xl font-bold tracking-tight leading-tight">오늘은 쉬는 날</div>
-          <div class="text-lg short:text-base font-medium text-muted leading-relaxed">일요일은 빙상도 지상도 모두 쉬어요.<br>푹 쉬어야 몸이 크고 점프도 튼튼해져요.</div>
+          <div class="w-16 h-16 short:w-12 short:h-12 rounded-full flex items-center justify-center text-3xl short:text-2xl text-accent" style="background:color-mix(in srgb, var(--accent) 14%, transparent)">${icon(ico)}</div>
+          <div class="kicker">${kicker}</div>
+          <div class="text-[32px] portrait:text-[28px] short:text-2xl font-bold tracking-tight leading-tight">${title}</div>
+          <div class="text-lg short:text-base font-medium text-muted leading-relaxed">${text}</div>
           <button data-action="restStretch" class="mt-3 short:mt-1 h-12 px-5 rounded-xl bg-surface2 text-base font-semibold flex items-center gap-2">${icon('sparkle')}가볍게 스트레칭만 할래요</button>
         </div>
       </div>`;
@@ -201,7 +204,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
         ${plan.aiMeta?.focus ? `<div class="text-lg font-semibold text-muted shrink-0">이번 주 초점 · ${esc(plan.aiMeta.focus)}</div>` : ''}
         ${tops ? `<div class="shrink-0 flex flex-col gap-2">${tops}</div>` : ''}
         ${plan.tooLate ? '<div class="shrink-0 text-xl font-semibold">오늘은 푹 자는 것도 훈련이야. 스트레칭만 하고 자자!</div>' : ''}
-        ${plan.stretchOnly ? `<div class="shrink-0 flex items-center gap-3 flex-wrap"><div class="text-xl font-semibold">${plan.restDay ? '쉬는 날이라' : '오늘은'} 스트레칭만 가볍게 해요.</div><button data-action="restBack" class="h-11 px-4 rounded-xl bg-surface ring-1 ring-[color:var(--line)] text-base font-semibold">${plan.restDay ? '그냥 쉴래요' : '운동 메뉴 보기'}</button></div>` : ''}
+        ${plan.stretchOnly ? `<div class="shrink-0 flex items-center gap-3 flex-wrap"><div class="text-xl font-semibold">${plan.restDay ? '쉬는 날이라' : plan.iceDay ? '얼음 탄 뒤에' : '오늘은'} 스트레칭만 가볍게 해요.</div><button data-action="restBack" class="h-11 px-4 rounded-xl bg-surface ring-1 ring-[color:var(--line)] text-base font-semibold">${plan.restDay ? '그냥 쉴래요' : plan.iceDay ? '나중에 할래요' : '운동 메뉴 보기'}</button></div>` : ''}
         ${plan.slots.length ? '' : stretchCard(plan)}
         <div data-ref="cards" class="${plan.slots.length ? '' : 'hidden '}scroll-y flex-1 min-h-0 grid gap-3.5 grid-cols-${n} tallwide:grid-cols-2 narrow:grid-cols-1 short:grid-cols-2 auto-rows-[minmax(min-content,1fr)] p-0.5">${plan.slots.map((s, k) => card(plan, s, k)).join('')}</div>
         <div class="shrink-0 flex items-center gap-2.5 text-[15px] font-semibold text-muted nums short:hidden">${warm ? `<span>웜업 ${warm}</span>${line}` : ''}<span class="text-ink">본운동 ${main}</span>${cool ? `${line}<span>쿨다운 ${cool}</span>` : ''}</div>

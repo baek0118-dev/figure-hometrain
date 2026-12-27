@@ -5,6 +5,7 @@ import { CAT_KO, esc } from '../format.js';
 import { icon } from '../icons.js';
 import { autoTrim } from '../../ai/autotrim.js';
 import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
+import { ICE_WED_CHOICES } from '../../domain/schedule.js';
 import { weeklyLoad, weekStartOf, contactLimitFor } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
@@ -80,6 +81,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       <div class="flex items-center gap-3"><div class="text-xl font-bold flex-1 min-w-0">이번 주 빙상 <span class="text-base font-semibold text-muted">월~일</span></div>
         ${step(-0.5, 'minus', '30분 빼기')}<div class="w-24 text-center text-2xl font-bold nums">${load.iceHours}<span class="text-lg text-muted">시간</span></div>${step(0.5, 'plus', '30분 더하기')}</div>
       <div class="text-lg nums ${load.over ? 'font-bold text-[color:var(--prep)]' : 'text-muted'}">앱 운동 ${load.appHours}시간 · 합계 ${load.totalHours} / ${load.limit}시간${load.iceEntered ? '' : ' · 이번 주는 아직 안 적었어요'}${load.iceFromDays ? ` · 일지에 적은 빙상 ${load.iceFromDays}시간 포함` : ''}</div>
+      <div class="flex items-center gap-3 flex-wrap"><div class="text-xl font-bold">격주 수요일 빙상</div>
+        ${ICE_WED_CHOICES.map(d => `<button data-action="iceWed" data-value="${d}" class="h-12 px-4 rounded-xl text-lg font-semibold ${s.iceWed === d ? 'bg-accent text-white' : 'bg-surface2'}">1월 ${Number(d.slice(8))}일부터</button>`).join('')}</div>
+      <div class="text-base text-muted">${s.iceWed ? '빙상 없는 주에는 월·수 지상훈련이 생겨요.' : '고르기 전에는 매주 수요일 빙상이 있다고 보고 지상훈련을 적게 잡아요.'}</div>
       <div class="flex gap-3 flex-wrap">${toggle('growthSpurt', !!s.growthSpurt, '요즘 키가 빨리 커요')}</div>
       <div class="text-base text-muted">오늘 점프 착지 상한 <b class="nums">${limit}번</b> · 처음 4주는 45번, 그 뒤 한 주에 10%씩 늘려 60번까지. 키가 빨리 크는 동안은 40번까지로 줄여요. 합계가 주 ${load.limit}시간을 넘으면 메뉴에서 쉬자고 알려 줘요.</div>`);
   }
@@ -147,7 +151,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
             <div class="flex gap-3"><input data-ref="aikey" type="password" autocomplete="off" placeholder="sk-ant-… 붙여 넣기" class="flex-1 h-14 px-4 rounded-2xl bg-surface2 text-xl">
               <button data-action="savekey" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white">저장</button>
               ${key ? '<button data-action="delkey" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">키 지우기</button>' : ''}</div>
-            <div class="flex gap-3 items-center"><div class="text-xl font-bold">1급 심사일</div><input data-action="exam" type="date" value="${s.examDate ?? ''}" class="h-14 px-4 rounded-2xl bg-surface2 text-xl"></div>
+            <div class="flex gap-3 items-center"><div class="text-xl font-bold">2급 심사일</div><input data-action="exam" type="date" value="${s.examDate ?? ''}" class="h-14 px-4 rounded-2xl bg-surface2 text-xl"></div>
             <textarea data-action="memo" maxlength="200" rows="2" placeholder="코치 메모·몸 상태 (예: 왼발 착지가 흔들려요) — AI 가 다음 추천에 반영" class="p-3 rounded-2xl bg-surface2 text-lg">${esc(s.parentNote ?? '')}</textarea>
             ${usageLine()}
             <div class="text-base text-muted">키는 이 아이패드에만 저장되고 백업 파일에도 들어가지 않아요.</div>`)}
@@ -194,6 +198,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         render();
         break;
       }
+      case 'iceWed': repo.saveSettings({ iceWed: b.dataset.value }); planDirty = true; render(); break;
       case 'theme': repo.saveSettings({ theme: b.dataset.value }); store.set({ themeTick: Date.now() }); render(); break;
       case 'testsound': await audio.unlock(); audio.play('count'); setTimeout(() => audio.play('go'), 500); setTimeout(() => audio.play('setDone'), 1200); break;
       case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;

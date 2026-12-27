@@ -3,12 +3,13 @@
 
 import { EXERCISES, byId } from '../data/exercises.js';
 import {
-  WARMUP, WARMUP_SHORT, COOLDOWN, COOLDOWN_SHORT, WEEK_TEMPLATES, REST_WEEKDAYS, PLACE_EQUIPMENT,
+  WARMUP, WARMUP_SHORT, WARMUP_LIGHT, COOLDOWN, COOLDOWN_SHORT, WEEK_TEMPLATES, REST_WEEKDAYS, PLACE_EQUIPMENT,
 } from '../data/templates.js';
 import { compileSession, estimateSec } from './timeline.js';
 import { weekday, addDays, daysBetween } from './dates.js';
 import { emptyProgress, LEVEL_MAX } from './adapt.js';
 import { contactLimitFor, CONTACT_MAX } from './load.js';
+import { dayPlan } from './schedule.js';
 
 export const MAIN_RANGE = {          // 본운동 목표(초)
   normal: [30 * 60, 35 * 60],
@@ -141,7 +142,7 @@ export function summarize(plan) {
 }
 
 // 시간 맞추기로 늘릴 수 있는 세트: 레벨 세트 +2, 최대 5 (공원처럼 고를 동작이 적은 곳 대비)
-const maxSets = (item) => Math.min(5, item.baseSets + 2);
+const maxSets = (item) => (item.once ? item.baseSets : Math.min(5, item.baseSets + 2));
 
 // ── 시간 맞추기 ──────────────────────────────────────
 function fitTime(main, pools, slots, range, ctx) {
@@ -223,29 +224,32 @@ function effectiveMode(progress, history, date) {
 
 // ── 오늘의 메뉴 ──────────────────────────────────────
 export function buildRulePlan({ date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false }) {
-  const tpl = templateFor(date);
+  const day = dayPlan(date, settings); // 2027-01-04 부터 빙상 일정에 맞춘 요일표, 그 전은 null
+  const iceDay = day?.kind === 'ice';
+  const tpl = day ? { rest: day.kind === 'rest', slots: day.slots ?? [] } : templateFor(date);
   const mode = tpl.rest ? 'rest' : effectiveMode(progress, history, date);
   const notes = [];
-  const contactLimit = contactLimitFor({ history, date, settings });
+  const contactLimit = Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity);
 
   // 일요일 완전 휴식(훈련 내용 검토 §116·132, 3단계): 메뉴 없이 쉬는 날. 원하면 스트레칭(쿨다운)만.
   // 평일에도 쉬자는 안내·주 10시간 안내에서 '스트레칭만'을 고르면 같은 스트레칭만.
-  if (tpl.rest || restStretch) {
-    const items = restStretch ? fixedItems(COOLDOWN[cooldownPlace(places)], 'cooldown') : [];
+  // 얼음 타는 날도 지상 메뉴 없이 스트레칭만 권함.
+  if (tpl.rest || iceDay || restStretch) {
+    const items = restStretch ? fixedItems((iceDay ? COOLDOWN_SHORT : COOLDOWN)[cooldownPlace(places)], 'cooldown') : [];
     return summarize({
-      date, places, quiet, mode, restDay: tpl.rest, fullRest: !restStretch, stretchOnly: restStretch,
+      date, places, quiet, mode, restDay: tpl.rest, fullRest: !restStretch, stretchOnly: restStretch, iceDay,
       slots: [], notes, restSuggested: false, contactLimit, items,
     });
   }
   let slots = tpl.slots.map(s => ({ ...s }));
 
   // "오늘은 짧게"(엄마가 직접 고름, 시간으로 자동 판단 안 함 — 사용자 결정 1011): full → short(짧은 웜업·쿨다운) → mini(블록 하나) → tooLate(스트레칭만)
-  const limit = maxTotalSec ?? Infinity;
-  const size = limit >= SIZE_FROM.short ? 'full' : limit >= SIZE_FROM.mini ? 'short'
+  const limit = Math.min(maxTotalSec ?? Infinity, day?.capSec ?? Infinity);
+  const size = day?.light ? 'light' : limit >= SIZE_FROM.short ? 'full' : limit >= SIZE_FROM.mini ? 'short'
     : limit >= SIZE_FROM.tooLate ? 'mini' : 'tooLate';
-  const fixedWarm = size === 'full' ? WARMUP : WARMUP_SHORT;
-  const fixedCool = (size === 'full' ? COOLDOWN : COOLDOWN_SHORT)[cooldownPlace(places)];
-  if (size !== 'full') notes.push(size);
+  const fixedWarm = size === 'light' ? WARMUP_LIGHT : size === 'full' ? WARMUP : WARMUP_SHORT;
+  const fixedCool = size === 'light' ? [] : (size === 'full' ? COOLDOWN : COOLDOWN_SHORT)[cooldownPlace(places)];
+  if (size !== 'full' && size !== 'light') notes.push(size);
   if (size === 'tooLate') {
     return summarize({
       date, places, quiet, mode, restDay: tpl.rest, tooLate: true, slots: [], notes, contactLimit,
@@ -262,14 +266,14 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
   }
 
   // 점프 블록 대체: 회복 모드 또는 안전 규칙. 이날은 다른 블록의 강한 착지도 뺀다.
-  const noImpact = mode === 'recovery' || jumpBlocked(history, date);
+  const noImpact = mode === 'recovery' || !!day?.noImpact || jumpBlocked(history, date);
   if (mode === 'recovery') notes.push('recovery');
-  if (noImpact && slots.some(s => s.category === 'jump')) {
+  if (noImpact && slots.some(s => s.category === 'jump' && !s.only)) {
     slots = slots.map(s => {
-      if (s.category !== 'jump') return s;
+      if (s.category !== 'jump' || s.only) return s;
       const has = c => slots.some(x => x.category === c);
       const to = mode === 'recovery' && has('balance') ? 'flex' : 'balance';
-      return { ...s, category: to, replaced: 'jump' };
+      return { ...s, category: to, prefer: [], replaced: 'jump' };
     });
     if (mode !== 'recovery') notes.push('jumpRest');
   }
@@ -281,11 +285,15 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
       const b02 = ranked.findIndex(e => e.id === 'B02');
       if (b02 > 0) ranked.unshift(...ranked.splice(b02, 1));
     }
-    return noImpact ? ranked.filter(e => !e.impact) : ranked;
+    // 요일표가 먼저 하라고 한 동작을 앞으로, only 가 있으면 그것만
+    const prefer = (s.only ?? s.prefer ?? []).map(id => ranked.find(e => e.id === id)).filter(Boolean);
+    const list = s.only ? prefer : [...prefer, ...ranked.filter(e => !prefer.includes(e))];
+    return noImpact ? list.filter(e => !e.impact) : list;
   });
 
   const make = (ex, k) => {
     const item = makeItem(ex, { block: 'main', slot: k, level: progress.levels?.[ex.id] ?? 1, mode, progress });
+    if (slots[k].once) { item.once = true; item.sets = 1; }
     item.baseSets = item.sets;
     if (mode === 'progress' && slots[k].focus) {
       const lvSets = ex.levels[item.level - 1].sets;
@@ -322,15 +330,17 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
   }
 
   fitTime(main, pools, slots, range, { make, limit: contactLimit });
-  for (const i of main) { delete i.baseSets; delete i.floorSets; }
+  for (const i of main) { delete i.baseSets; delete i.floorSets; delete i.once; }
 
   const plan = {
     date, places, quiet, mode,
     restDay: tpl.rest,
-    slots: slots.map(({ category, focus }) => ({ category, focus })),
+    slots: slots.map(({ category, focus, once }) => ({ category, focus, ...(once && { once }) })),
     notes,
     restSuggested: !!progress.restSuggested,
     contactLimit,
+    noImpact,
+    light: !!day?.light,
     mainRange: range,
     items: [...fixedItems(fixedWarm, 'warmup'), ...main, ...fixedItems(fixedCool, 'cooldown')],
   };

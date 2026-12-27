@@ -5,6 +5,7 @@
 import { buildRulePlan } from '../domain/planner.js';
 import { guardAiPlan } from '../domain/guard.js';
 import { addDays, daysBetween } from '../domain/dates.js';
+import { SCHEDULE_FROM } from '../domain/schedule.js';
 import { buildCoachInput, buildCoachRequest } from './coach.js';
 
 const PLANS_KEY = 'ai.plans';
@@ -25,24 +26,33 @@ export function createCoachFlow({ ai, repo, local }) {
   function paramsFor(sessionId) {
     const session = repo.sessions().find(s => s.id === sessionId);
     if (!session) return null;
-    const forDate = addDays(session.date, 1);
     const settings = repo.settings();
     const history = repo.sessions();
     const progress = repo.progress();
     const places = session.places ?? settings.places;
     const quiet = !!session.quiet;
-    const rulePlan = buildRulePlan({ date: forDate, places, quiet, history, progress, settings });
+    const ruleFor = date => buildRulePlan({ date, places, quiet, history, progress, settings });
+    const noMenu = plan => !!plan.fullRest || !!plan.light;
+    // 다음 운동 날의 추천을 받는다. 새 요일표에선 훈련 날이 이어지지 않아서 쉬는 날·얼음 타는 날을 건너뜀.
+    let forDate = addDays(session.date, 1);
+    let rulePlan = ruleFor(forDate);
+    for (let n = 1; n < 7 && forDate >= SCHEDULE_FROM && noMenu(rulePlan); n++) {
+      forDate = addDays(forDate, 1);
+      rulePlan = ruleFor(forDate);
+    }
     const input = buildCoachInput({
       forDate, places, quiet, history, progress, rulePlan,
       examDate: settings.examDate, parentNote: settings.parentNote,
     });
-    return { forDate, restDay: !!rulePlan.fullRest, params: buildCoachRequest(input) };
+    return { forDate, restDay: noMenu(rulePlan), params: buildCoachRequest(input) };
   }
 
   async function afterSession(session) {
     const p = paramsFor(session.id);
     if (!p) return { status: 'failed', error: 'nosession' };
-    if (p.restDay) return { status: 'restDay' }; // 다음 날이 일요일(완전 휴식) — 요청 안 함
+    if (p.restDay) return { status: 'restDay' }; // 2027-01-03 까지: 다음 날이 일요일이면 요청 안 함
+    // 얼음 탄 뒤 스트레칭만 한 기록으로는 이미 받은 추천을 다시 사지 않음
+    if (saved(p.forDate) && !(session.planned ?? []).some(i => i.block === 'main')) return { status: 'saved', forDate: p.forDate };
     const r = await ai.call(p.params);
     if (r.ok) { save(p.forDate, r.data, session.id); return { status: 'saved', forDate: p.forDate }; }
     if (r.error === 'nokey') return { status: 'nokey' };

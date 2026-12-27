@@ -37,7 +37,7 @@ export function guardAiPlan(ai, ctx) {
   if (!Array.isArray(ai.items) || ai.items.length === 0) return reject('본운동 없음');
 
   const filter = { places, quiet, hidden: settings.hidden ?? [] };
-  const noImpact = jumpBlocked(history, date) || rulePlan.mode === 'recovery';
+  const noImpact = jumpBlocked(history, date) || rulePlan.mode === 'recovery' || !!rulePlan.noImpact;
   const slots = rulePlan.slots.map(s => ({ ...s }));
   const slotOf = cat => {
     let k = slots.findIndex(s => s.category === cat);
@@ -66,6 +66,7 @@ export function guardAiPlan(ai, ctx) {
     const lvSets = ex.levels[level - 1].sets;
     const wantSets = Number.isInteger(raw.sets) ? raw.sets : item.sets;
     item.sets = clamp(wantSets, Math.max(1, lvSets - 1), Math.min(5, lvSets + 1));
+    if (slots[item.slot].once) item.sets = 1; // 런스루는 한 번만
     if (item.sets !== wantSets) fixes.push(`${id}: sets ${wantSets}→${item.sets}`);
     item.note = kidText(raw.note, TEXT_LIMITS.note, '', `${id} note`, fixes);
     main.push(item);
@@ -94,7 +95,7 @@ export function guardAiPlan(ai, ctx) {
   const plan = {
     ...rulePlan,
     source: 'ai',
-    slots: slots.map(({ category, focus }) => ({ category, focus })),
+    slots: slots.map(({ category, focus, once }) => ({ category, focus, ...(once && { once }) })),
     items: [
       ...rulePlan.items.filter(i => i.block === 'warmup'),
       ...main,

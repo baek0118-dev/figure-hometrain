@@ -26,6 +26,8 @@ const STANDING_COOLDOWN = ['C11', 'C12', 'C13', 'C14', 'C15', 'C16', 'C17'];
 
 // "오늘은 짧게"(엄마가 고른 시간 40분 미만)용 짧은 세트 — 약 3.5분 / 5분
 export const WARMUP_SHORT = ['W01', 'W02', 'W03', 'W05'];
+// 10분짜리 날(빙상 없는 주 월요일)
+export const WARMUP_LIGHT = ['W03', 'W04'];
 export const COOLDOWN_SHORT = {
   home: ['C02', 'C03', 'C05', 'C07'],
   park: ['C11', 'C13', 'C14', 'C17'],

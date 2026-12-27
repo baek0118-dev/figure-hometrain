@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   videoMap: {},           // exerciseId → clipId (IndexedDB)
   examDate: null,         // 'YYYY-MM-DD' 심사일 (AI 입력용)
   growthSpurt: false,     // "요즘 키가 빨리 커요" → 점프 착지 상한 40 (domain/load.js)
+  iceWed: null,           // 격주 수요일 빙상의 첫 날 '2027-01-06' | '2027-01-13' (domain/schedule.js)
   iceWeek: null,          // { weekStart: 월요일, hours } 이번 주 빙상 시간 (엄마가 설정에서)
 };
 

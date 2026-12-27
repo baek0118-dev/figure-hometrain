@@ -3,7 +3,6 @@
 
 import { EXERCISES } from '../data/exercises.js';
 import { CATEGORIES } from '../domain/validate.js';
-import { WEEK_TEMPLATES } from '../data/templates.js';
 import { addDays, daysBetween, weekday } from '../domain/dates.js';
 
 export const COACH_MODEL = 'claude-opus-5-5';
@@ -25,13 +24,10 @@ function poolTable() {
   ].join(' | ')).join('\n');
 }
 
-const weekLine = Object.entries(WEEK_TEMPLATES)
-  .map(([wd, cats]) => `${WEEKDAY_KO[Number(wd)]}: ${cats.join(', ')}`).join('\n');
-
 export const COACH_SYSTEM = `너는 초등학생 피겨스케이팅 선수의 지상훈련(오프아이스) 코치 보조다.
 엄마와 아이가 집·공원·놀이터에서 하는 홈트 앱이 운동 기록을 보내면, 다음 운동 메뉴를 정한다.
-선수의 목표는 피겨 1급(싱글) 승급 심사: 왈츠 점프, 싱글 살코, 싱글 토룹, 업라이트 스핀, 연속 쓰리턴·에지, 스파이럴·스플릿 유연성.
-룹·플립·러츠는 범위 밖이다.
+선수는 1급에 합격했고 목표는 피겨 2급(싱글) 승급 심사: 싱글 악셀, 더블 살코 또는 더블 토룹, 콤비네이션 스핀과 한 자세 스핀, 쓰리턴 스텝·써클 에잇, 2분 30초 프로그램.
+새 기술은 얼음에서 코치와 배우고, 지상에서는 회전 자세·착지 힘·균형·체력을 돕는다.
 
 ## 할 일
 - 입력의 recentSessions(최근 14일 기록·평가)와 rulePlan(규칙 엔진의 기본 추천)을 보고, rulePlan 을 고쳐 forDate 의 본운동을 정한다.
@@ -58,10 +54,10 @@ export const COACH_SYSTEM = `너는 초등학생 피겨스케이팅 선수의 �
 - focus: 이번 주 초점(40자 이내), note: 동작별 한 줄 팁(30자 이내, 없으면 빈 문자열).
 - parentNote: 엄마에게만 보이는 설명(200자 이내).
 
-## 요일 템플릿 (규칙 엔진 기준, 첫 칸이 집중 블록)
-${weekLine}
+## 요일별 구성
+빙상 일정에 따라 날마다 다르다. rulePlan.slots(focus=집중 블록)의 카테고리를 그대로 따른다. rulePlan.noImpact=true 면 강한착지 동작을 넣지 않는다.
 
-## 운동 풀 (id | 이름 | 카테고리 | 방식 | 1급 과제 | 장소 | 착지 | 소음 | 레벨별 양)
+## 운동 풀 (id | 이름 | 카테고리 | 방식 | 돕는 과제 | 장소 | 착지 | 소음 | 레벨별 양)
 ${poolTable()}
 `;
 
@@ -130,7 +126,7 @@ export function buildCoachInput({ forDate, places, quiet, history = [], progress
     }));
 
   const input = {
-    athlete: '초등 4학년 여자 선수, 피겨 1급(싱글) 승급 심사 준비 중',
+    athlete: '초등 4학년 여자 선수, 피겨 2급(싱글) 승급 심사 준비 중',
     forDate,
     weekday: WEEKDAY_KO[weekday(forDate)],
     places,
@@ -150,6 +146,7 @@ export function buildCoachInput({ forDate, places, quiet, history = [], progress
       mainMaxMinutes: Math.floor((rulePlan?.mainRange?.[1] ?? 35 * 60) / 60),
       jumpContacts: rulePlan?.jumpContacts ?? 0,
       contactLimit: rulePlan?.contactLimit ?? 60,
+      noImpact: !!rulePlan?.noImpact,
     },
     availableMinutes,
     parentNote: [...String(parentNote ?? '')].slice(0, NOTE_MAX).join(''),

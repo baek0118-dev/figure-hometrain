@@ -27,6 +27,8 @@ export function addItem(plan, exerciseId, { progress } = {}) {
   if (mains(plan).length >= MAX_MAIN) return { plan, error: 'full' };
   if (plan.items.some(i => i.exerciseId === exerciseId)) return { plan, error: 'duplicate' };
 
+  if (plan.noImpact && ex.impact) return { plan, error: 'noImpact' };
+
   const next = copy(plan);
   let slot = next.slots.findIndex(s => s.category === ex.category);
   if (slot < 0) {
@@ -34,6 +36,7 @@ export function addItem(plan, exerciseId, { progress } = {}) {
     slot = next.slots.length - 1;
   }
   const item = makeItem(ex, { block: 'main', slot, level: progress?.levels?.[exerciseId] ?? 1, source: 'added', progress });
+  if (next.slots[slot].once) item.sets = 1; // 런스루는 한 번만
   if (contacts([...next.items, item]) > (plan.contactLimit ?? CONTACT_LIMIT)) return { plan, error: 'contacts' };
 
   const lastInSlot = next.items.findLastIndex(i => i.block === 'main' && i.slot === slot);
