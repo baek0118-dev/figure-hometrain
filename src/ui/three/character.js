@@ -652,14 +652,14 @@ export function build(move) {
   const rig = makeRig(J), M = newMain(), rA = reader(dt.a, dt.n, CH, dt.fps), rS = dt.sk ? reader(dt.sk, dt.sn, SK.nu * SK.nv * 3, dt.sfps) : null, duration = (dt.n - 1) / dt.fps, P0 = BONES.map((b) => new THREE.Vector3(...piv[b]));
   const update = (sec = 0) => {
     const t = clamp(sec, 0, duration); toMain(rA(t), M); const o = rig(M); for (let i = 0; i < bones.length; i++) { bones[i].position.copy(o[i].p); bones[i].quaternion.copy(o[i].q); }
-    const br = sin(t * (t > 3 ? 4.6 : 3.4) - (t > 3 ? 3.6 : 0)) * 0.5 + 0.5; bones[BI.chest].scale.set(1 + 0.008 * br, 1, 1 + 0.018 * br); // 숨쉬기
+    const lp = move.loop, br = (lp ? sin(TAU * max(1, Math.round((lp[1] - lp[0]) / 2.6)) * (t - lp[0]) / (lp[1] - lp[0])) : sin(t * 2.4)) * 0.5 + 0.5; bones[BI.chest].scale.set(1 + 0.008 * br, 1, 1 + 0.018 * br); // 숨쉬기
     swing.wR.rotation.set(M.wRx, 0, M.wRz); swing.wL.rotation.set(M.wLx, 0, M.wLz); swing.bun.rotation.set(M.bux, 0, M.buz);
     if (rS) {
       const q = M.q.pel, s = rS(t), nu = SK.nu; for (let i = 0; i < nu; i++) { u.set(0, 0, 0); let ws = 0; for (const [b, w] of ringW[i]) { v.set(...ringP[i]).sub(P0[b]).applyQuaternion(o[b].q).add(o[b].p); u.addScaledVector(v, w); ws += w; } X[i * 3] = u.x / ws; X[i * 3 + 1] = u.y / ws; X[i * 3 + 2] = u.z / ws; }
       for (let i = 0; i < nu * SK.nv; i++) { v.set(s[i * 3] * QP, s[i * 3 + 1] * QP, s[i * 3 + 2] * QP).applyQuaternion(q); X[(nu + i) * 3] = v.x + M.pos[0]; X[(nu + i) * 3 + 1] = v.y + M.pos[1]; X[(nu + i) * 3 + 2] = v.z + M.pos[2]; }
       S.run(X); for (const a of dyn) a.needsUpdate = true;
     }
-    const lid = lidAt(t, move), T = F.TX[lid < 0 ? gazeAt(t, move) : lid]; if (F.fm.material.map !== T) F.fm.material.map = T; seed.value = floor(t * 3) % 4;
+    const lid = lidAt(t, move), T = F.TX[lid < 0 ? gazeAt(t, move) : lid]; if (F.fm.material.map !== T) F.fm.material.map = T;
   };
   update(0);
   return { root, duration, update };
