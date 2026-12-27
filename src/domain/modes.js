@@ -17,7 +17,8 @@ export function isQuietTime({ hour }, places, settings = {}) {
 // 'day' | 'night' | 'outdoor'. settings.theme 가 'auto' 가 아니면 그 값.
 export function autoTheme({ hour }, places, settings = {}) {
   if (settings.theme && settings.theme !== 'auto') return settings.theme;
-  if (!indoorOnly(places)) return isNight(hour, OUTDOOR_DARK_FROM) ? 'night' : 'outdoor';
+  // 헬스장은 실내 화면(저소음은 집에서만)
+  if (!places.every(p => p === 'home' || p === 'gym')) return isNight(hour, OUTDOOR_DARK_FROM) ? 'night' : 'outdoor';
   return isNight(hour, NIGHT_THEME_FROM) ? 'night' : 'day';
 }
 

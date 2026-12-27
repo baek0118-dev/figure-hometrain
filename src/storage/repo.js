@@ -6,6 +6,7 @@ import { emptyProgress, applyEvaluation, recordRemovals } from '../domain/adapt.
 import { rebuildStats } from '../domain/xp.js';
 import { ICE_WEEK, iceWeeks, typedIce } from '../domain/load.js';
 import { mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
+import { AREAS } from '../domain/weather.js';
 
 const APP = 'yuha-figure-hometrain';
 
@@ -23,6 +24,9 @@ export const DEFAULT_SETTINGS = {
   growthSpurt: false,     // "요즘 키가 빨리 커요" → 점프 착지 상한 40 (domain/load.js)
   iceWed: null,           // 격주 수요일 빙상의 첫 날 '2027-01-06' | '2027-01-13' (domain/schedule.js)
   iceWeek: null,          // 2026-12 판이 적은 한 주 빙상 시간 { weekStart, hours }. 이제는 주마다 'iceWeek-월요일' 칸(domain/load.js)
+  gymJump: false,         // "헬스장에서 점프해도 돼요" — 켜기 전엔 헬스장에서 조용한 점프만 (domain/planner.js)
+  area: null,             // 날씨를 볼 동네 키 (domain/weather.js AREAS)
+  weeks: {},              // { 월요일: { review, volume, wedIce, days, confirmedAt } } 일요일 점검·다음 주 계획 (domain/week.js)
 };
 
 // 백업 파일 안쪽 검사 — 깨진 기록이 하나라도 저장되면 메뉴·달력이 열리지 않는다
@@ -41,6 +45,9 @@ const SHARED = {
   iceWed: isDate,
   iceWeek: v => isObj(v) && isDate(v.weekStart) && Number.isFinite(v.hours),
   parentNote: v => typeof v === 'string' && v.length <= 200,
+  area: v => AREAS.some(a => a.key === v),
+  gymJump: v => typeof v === 'boolean',
+  // weeks(일요일 점검)는 안 넣음: 아픈 곳·점검 글은 이 기기와 백업에만 둔다(review.js 안내 문구)
 };
 const sharedCheck = k => (Object.hasOwn(SHARED, k) ? SHARED[k] : ICE_WEEK.test(k) ? v => Number.isFinite(v) && v >= 0 : null);
 const sharedKeys = (...objs) => [...new Set(objs.flatMap(Object.keys))].filter(sharedCheck);
@@ -198,6 +205,11 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
         const b = newDays[d.date];
         if (!b) return !!(d.note || d.iceMin);
         return d.updatedAt > (b.updatedAt ?? 0) && (d.note !== b.note || d.iceMin !== b.iceMin);
+      }).length
+      // 일요일 점검에서 확정한 주: 백업에 없거나, 백업 쪽이 같은 날 이전에 정한 다른 내용이면 사라짐
+      + Object.entries(settings().weeks ?? {}).filter(([k, w]) => {
+        const b = isObj(obj.settings?.weeks) ? obj.settings.weeks[k] : null;
+        return !b || ((w?.confirmedAt ?? '') >= (b.confirmedAt ?? '') && JSON.stringify(w) !== JSON.stringify(b));
       }).length
       + iceWeeks(settings()).filter(w => typedIce(settings(), w) > (typedIce(obj.settings ?? {}, w) ?? 0)).length;
     if (lost && !force) return { ok: false, error: 'wouldLose', lost };

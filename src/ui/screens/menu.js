@@ -5,7 +5,7 @@ import { byId } from '../../data/exercises.js';
 import { candidatesFor, makeItem } from '../../domain/planner.js';
 import { removeItem, addItem, trimToFit, blockItems } from '../../domain/cart.js';
 import { CAT_KO, CAT_EN, PLACE_KO, MODE_BADGE, esc, amountText, minutes } from '../format.js';
-import { weekday } from '../../domain/dates.js';
+import { weekday, addDays } from '../../domain/dates.js';
 import { icon, catDot } from '../icons.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
@@ -15,7 +15,7 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, onStart, home = () => 'menu' }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, review, onStart, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -36,7 +36,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
           <div class="text-base short:text-sm font-semibold text-muted">${dateLine(today())}</div>
           <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
         </div>
-        <div class="seg">${['home', 'park', 'playground'].map(placeBtn).join('')}</div>
+        <div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
         <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
         ${home() === 'family' ? iconBtn('family', 'back', '이번 주 보기') : ''}${iconBtn('stats', 'chart', '내 스탯')}${home() === 'family' ? '' : iconBtn('settings', 'gear', '설정')}
       </header>`;
@@ -78,9 +78,26 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
     } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
       cards.push(notice('오늘 빙상 연습도 했어?', small('journal', '적기', true) + small('iceLater', '다음에')));
     }
+    // 날씨가 계획 때와 달라졌으면(당일 다시 확인) 장소 바꾸기를 권함
+    const w = st.weather;
+    if (w?.change && !st.weatherDismissed && !plan.fullRest && !plan.stretchOnly) {
+      const to = PLACE_KO[w.change.to];
+      cards.push(notice(w.change.kind === 'worse' ? `오늘 날씨가 바뀌었어요(${esc(w.change.reasons.join(', '))}). ${to}에서 할까요?` : `오늘 날씨가 괜찮아졌어요. ${to}에서 할까요?`,
+        small('weatherGo', `${to}${w.change.to === 'playground' ? '로' : '으로'} 바꾸기`, true) + small('weatherDismiss', '그대로')));
+    }
+    if (w?.cold && !plan.fullRest && !plan.stretchOnly && st.places.some(p => p === 'park' || p === 'playground')) {
+      cards.push(notice('밖이 추워요. 웜업을 5분쯤 더 하고 시작해요.'));
+    }
+    // 일요일: 이번 주 점검 · 다음 주 계획 (확정하면 카드가 '다시 보기'로)
+    if (weekday(today()) === 0 && review) {
+      const done = repo.settings().weeks?.[nextMonday()]?.confirmedAt;
+      cards.push(notice(done ? '다음 주 계획을 정했어요.' : '이번 주 점검하고 다음 주 계획 세우기', small('review', done ? '다시 보기' : '점검하기', !done)));
+    }
     if (plan.aiMeta?.cheer) cards.push(`<div class="text-lg font-semibold">${esc(plan.aiMeta.cheer)}</div>`);
     return cards.join('');
   }
+
+  const nextMonday = () => addDays(today(), 1);
 
   // 기록 3개 이상인데 백업한 지 7일 넘었으면 (설계 §3.1)
   function backupDue() {
@@ -127,8 +144,8 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       const ex = byId(item.exerciseId);
       return row(ex.name, amountText(item), `<button data-action="remove" data-idx="${idx}" class="h-14 px-5 shrink-0 rounded-xl bg-surface text-lg font-semibold flex items-center gap-1.5" aria-label="${esc(ex.name)} 빼기">${icon('minus')}빼기</button>`);
     }).join('') || '<div class="text-lg text-muted p-2">아래에서 담아 보자!</div>';
-    const lib = candidatesFor(s.category, { places: st.places, quiet: plan.quiet, hidden: settings.hidden })
-      .filter(ex => !inPlan.has(ex.id) && (!plan.noImpact || !ex.impact))
+    const lib = candidatesFor(s.category, { places: st.places, quiet: plan.quiet, hidden: settings.hidden, gymJump: !!settings.gymJump })
+      .filter(ex => !inPlan.has(ex.id) && (!plan.noImpact || !ex.impact) && (!plan.noJump || ex.category !== 'jump'))
       .map(ex => {
         const it = makeItem(ex, { block: 'main', level: progress.levels?.[ex.id] ?? 1 });
         return row(ex.name, `${amountText(it)}${it.level > 1 ? ` · Lv${it.level}` : ''}${ex.impact ? ' · 강한 착지' : ''}`,
@@ -224,9 +241,9 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       case 'place': {
         const p = b.dataset.place;
         let places;
-        if (p === 'home') places = ['home'];
+        if (p === 'home' || p === 'gym') places = [p]; // 실내는 하나만
         else {
-          const out = st.places.filter(x => x !== 'home');
+          const out = st.places.filter(x => x !== 'home' && x !== 'gym');
           places = out.includes(p) ? out.filter(x => x !== p) : [...out, p];
           if (!places.length) places = ['home'];
         }
@@ -267,6 +284,9 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       case 'toggleAi': editSlot = null; store.set({ useRule: !st.useRule }); rebuildPlan(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
+      case 'weatherGo': { const places = [st.weather.change.to]; editSlot = null; store.set({ places, weatherDismissed: true }); rebuildPlan(); break; }
+      case 'weatherDismiss': store.set({ weatherDismissed: true }); break;
+      case 'review': review.open(r => { if (r.saved) { flash('다음 주 계획을 정했어요'); rebuildPlan(); } else render(); }); break;
       case 'stats': store.set({ screen: 'stats' }); break;
       case 'family': store.set({ screen: 'family' }); break;
       case 'settings': store.set({ screen: 'settings' }); break;
@@ -278,7 +298,8 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   store.subscribe((st, prev) => {
     if (st.screen === 'menu' && (st.plan !== prev.plan || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
-      st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick)) render();
+      st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
+      st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();
   });
   return { render };
 }

@@ -36,7 +36,7 @@ export function guardAiPlan(ai, ctx) {
   if (!ai || ai.forDate !== date) return reject('forDate 불일치');
   if (!Array.isArray(ai.items) || ai.items.length === 0) return reject('본운동 없음');
 
-  const filter = { places, quiet, hidden: settings.hidden ?? [] };
+  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump };
   const noImpact = jumpBlocked(history, date) || rulePlan.mode === 'recovery' || !!rulePlan.noImpact;
   const slots = rulePlan.slots.map(s => ({ ...s }));
   const slotOf = cat => {
@@ -56,6 +56,7 @@ export function guardAiPlan(ai, ctx) {
     if (main.some(i => i.exerciseId === id)) { drop('중복'); continue; }
     if (!candidatesFor(ex.category, filter).some(e => e.id === id)) { drop('장소·소음·도구에 안 맞음'); continue; }
     if (noImpact && ex.impact) { drop('오늘은 강한 착지 쉬는 날'); continue; }
+    if (rulePlan.noJump && ex.category === 'jump') { drop('이번 주는 점프 쉬는 주'); continue; }
 
     const cur = progress.levels?.[id] ?? LEVEL_MIN;
     const want = Number.isInteger(raw.level) ? raw.level : cur;

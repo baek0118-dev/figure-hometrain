@@ -8,6 +8,7 @@ import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
 import { ICE_WED_CHOICES } from '../../domain/schedule.js';
 import { weeklyLoad, weekStartOf, contactLimitFor, typeIce } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
+import { AREAS } from '../../domain/weather.js';
 import { SYNC_KO, LOGIN_KO } from '../sync-text.js';
 
 const MB = 1024 * 1024;
@@ -154,6 +155,11 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
             <div class="flex gap-3 items-center flex-wrap">${toggle('quietEnabled', s.quietEnabled, '야간 저소음 (아파트)')}
               <div class="text-xl font-bold">시작</div><select data-action="quietFrom" class="h-14 px-3 rounded-2xl bg-surface2 text-xl">${[19, 20, 21, 22].map(h => `<option value="${h}" ${s.quietFromHour === h ? 'selected' : ''}>${h}시</option>`).join('')}</select></div>`)}
           ${iceCard(s)}
+          ${card('Place & Weather', '장소·날씨', `
+            <div class="flex gap-3 items-center flex-wrap"><div class="text-xl font-bold">동네</div><select data-action="area" class="h-14 px-3 rounded-2xl bg-surface2 text-xl"><option value="">고르지 않음 (날씨 안 봄)</option>${AREAS.map(a => `<option value="${a.key}" ${s.area === a.key ? 'selected' : ''}>${a.name}</option>`).join('')}</select></div>
+            <div class="text-base text-muted">날씨를 볼 때 이 동네의 대표 좌표만 보내요. 이름·기록은 보내지 않아요. 비·눈·언 땅·강추위·미세먼지 나쁨이면 실내를 추천해요.</div>
+            <div class="flex gap-3 flex-wrap">${toggle('gymJump', !!s.gymJump, '헬스장에서 점프해도 돼요')}</div>
+            <div class="text-base text-muted">꺼 두면 헬스장에서는 점프를 빼고 매트 운동만 해요.</div>`)}
           ${card('Records', '기록', `
             <div class="flex gap-3 flex-wrap">
               <button data-action="backup" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white flex items-center gap-2">${icon('save')}클라우드에 보관</button>
@@ -211,7 +217,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: home() }); break;
       case 'syncNow': sync.run(); break;
       case 'logout': sync.signOut(); flash('로그아웃했어요. 이 기기의 기록은 그대로예요'); break;
-      case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt') planDirty = true; render(); break;
+      case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt' || b.dataset.key === 'gymJump') planDirty = true; render(); break;
       case 'ice': {
         const { iceHours: cur, iceFromDays } = weeklyLoad({ date: today(), sessions: [], settings: s, days: repo.days() });
         const hours = Math.min(40, Math.max(iceFromDays, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
@@ -289,6 +295,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     const s = repo.settings();
     if (t.dataset.action === 'volume') { repo.saveSettings({ volume: Number(t.value) }); audio.setVolume(Number(t.value) / 100); render(); }
     if (t.dataset.action === 'quietFrom') repo.saveSettings({ quietFromHour: Number(t.value) });
+    if (t.dataset.action === 'area') { repo.saveSettings({ area: t.value || null }); planDirty = true; } // 메뉴로 돌아가면 그날 예보를 받음
     if (t.dataset.action === 'exam') repo.saveSettings({ examDate: t.value || null });
     if (t.dataset.action === 'memo') { repo.saveSettings({ parentNote: t.value.slice(0, 200) }); flash('메모 저장 — 다음 AI 추천에 반영'); }
     if (t.dataset.action === 'tstart' && trimEd) { trimEd.start = Math.min(Number(t.value), trimEd.end - 1); render(); }
@@ -322,6 +329,12 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     if (prev.screen !== 'settings') { pendingImport = null; render(); refreshClips(); return; }
     const line = st.syncTick !== prev.syncTick && el.querySelector('[data-ref="sync"]'); // 적던 글자를 지키려고 한 줄만
     if (line) line.textContent = SYNC_KO(sync.status());
+    if (st.recordsTick !== prev.recordsTick) { // 다른 기기에서 바뀐 동네·켜고 끄기를 그 자리에서만 고침 (옛 값을 보고 누르지 않게)
+      const s = repo.settings();
+      const area = el.querySelector('[data-action="area"]');
+      if (area && document.activeElement !== area) area.value = s.area ?? '';
+      el.querySelectorAll('[data-action="toggle"]').forEach(b => { b.outerHTML = toggle(b.dataset.key, !!s[b.dataset.key], b.textContent); });
+    }
   });
   return { render };
 }

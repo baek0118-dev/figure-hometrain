@@ -6,7 +6,7 @@ const ALL_CATEGORIES = [...CATEGORIES, 'warmup', 'cooldown'];
 export const ELEMENTS = ['waltz', 'salchow', 'toeloop', 'upright', 'threeturn', 'spiral', 'split'];
 const MODES = ['timed', 'reps', 'hold'];
 export const EQUIPMENT = ['none', 'rope', 'mat', 'spinpad', 'wall', 'trampoline'];
-export const PLACES = ['home', 'park', 'playground'];
+export const PLACES = ['home', 'park', 'playground', 'gym'];
 const CHECKPOINT_MAX = 18;
 
 const isInt = (n, lo, hi) => Number.isInteger(n) && n >= lo && n <= hi;

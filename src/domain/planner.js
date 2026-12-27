@@ -9,7 +9,8 @@ import { compileSession, estimateSec } from './timeline.js';
 import { weekday, addDays, daysBetween } from './dates.js';
 import { emptyProgress, LEVEL_MAX } from './adapt.js';
 import { contactLimitFor, CONTACT_MAX } from './load.js';
-import { dayPlan } from './schedule.js';
+import { dayPlan, weekCut } from './schedule.js';
+import { stableJson } from './merge.js';
 
 export const MAIN_RANGE = {          // 본운동 목표(초)
   normal: [30 * 60, 35 * 60],
@@ -36,14 +37,16 @@ export function templateFor(date) {
 }
 
 // ── 후보 거르기 ──────────────────────────────────────
-function usableAt(ex, place) {
+// 헬스장은 설정 '헬스장에서 점프해도 돼요'(gymJump) 전엔 조용하고 강한 착지 없는 점프만 (교과 §3, 바닥·규칙 확인 전)
+function usableAt(ex, place, gymJump) {
+  if (place === 'gym' && !gymJump && ex.category === 'jump' && (ex.impact || !ex.quiet)) return false;
   return ex.places.includes(place) && ex.equipment.every(q => PLACE_EQUIPMENT[place].includes(q));
 }
 
-export function candidatesFor(category, { places, quiet = false, hidden = [] }) {
+export function candidatesFor(category, { places, quiet = false, hidden = [], gymJump = false }) {
   return EXERCISES.filter(ex =>
     ex.category === category &&
-    places.some(p => usableAt(ex, p)) &&
+    places.some(p => usableAt(ex, p, gymJump)) &&
     (!quiet || ex.quiet) &&
     !hidden.includes(ex.id));
 }
@@ -130,7 +133,7 @@ export function makeItem(ex, { block, slot, level = 1, mode = 'normal', source =
 
 const fixedItems = (ids, block) => ids.map(id => makeItem(byId(id), { block, level: 1 }));
 
-const cooldownPlace = places => (places.length === 1 && places[0] === 'home' ? 'home' : 'park');
+const cooldownPlace = places => (places.length > 0 && places.every(p => p === 'home' || p === 'gym') ? 'home' : 'park');
 
 export function summarize(plan) {
   const main = plan.items.filter(i => i.block === 'main');
@@ -223,13 +226,24 @@ function effectiveMode(progress, history, date) {
 }
 
 // ── 오늘의 메뉴 ──────────────────────────────────────
-export function buildRulePlan({ date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false }) {
+// 메뉴를 짤 때 쓰는 설정·기록 열쇠(main.js). 달라지면 새로 짠다. 도장·일지 확인은 메뉴와 상관없음
+export const planKeyOf = ({ growthSpurt, iceWed, gymJump }, sessions) =>
+  stableJson([growthSpurt, iceWed, !!gymJump, sessions.map(({ stamp, journalChecked, updatedAt, ...s }) => s)]);
+
+export function buildRulePlan(args) {
+  const { date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false } = args;
   const day = dayPlan(date, settings); // 2027-01-04 부터 빙상 일정에 맞춘 요일표, 그 전은 null
+  const cut = day ? { noJump: !!day.noJump, half: false } : weekCut(date, settings); // 옛 요일표 날도 점검의 줄이기를 따름
+  // 옛 요일표 날의 '절반': 새 요일표(capSec/2)처럼 평소 메뉴 시간의 절반을 상한으로. '오늘은 짧게'와 겹치면 더 작은 쪽
+  if (cut.half && !args.halfDone) {
+    const fullSec = buildRulePlan({ ...args, maxTotalSec: null, halfDone: true }).totalSec;
+    return buildRulePlan({ ...args, maxTotalSec: Math.min(maxTotalSec ?? Infinity, Math.floor(fullSec / 2)), halfDone: true });
+  }
   const iceDay = day?.kind === 'ice';
   const tpl = day ? { rest: day.kind === 'rest', slots: day.slots ?? [] } : templateFor(date);
   const mode = tpl.rest ? 'rest' : effectiveMode(progress, history, date);
   const notes = [];
-  const contactLimit = Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity);
+  const contactLimit = Math.floor(Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity) * (day?.contactScale ?? (cut.half ? 0.5 : 1)));
 
   // 일요일 완전 휴식(훈련 내용 검토 §116·132, 3단계): 메뉴 없이 쉬는 날. 원하면 스트레칭(쿨다운)만.
   // 평일에도 쉬자는 안내·주 10시간 안내에서 '스트레칭만'을 고르면 같은 스트레칭만.
@@ -266,7 +280,7 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
   }
 
   // 점프 블록 대체: 회복 모드 또는 안전 규칙. 이날은 다른 블록의 강한 착지도 뺀다.
-  const noImpact = mode === 'recovery' || !!day?.noImpact || jumpBlocked(history, date);
+  const noImpact = mode === 'recovery' || !!day?.noImpact || cut.noJump || jumpBlocked(history, date);
   if (mode === 'recovery') notes.push('recovery');
   if (noImpact && slots.some(s => s.category === 'jump' && !s.only)) {
     slots = slots.map(s => {
@@ -277,8 +291,10 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
     });
     if (mode !== 'recovery') notes.push('jumpRest');
   }
+  // 아픈 주·점프 빼기 주: 강한 착지 없는 점프(콩콩·줄넘기·런스루)도 뺌
+  if (cut.noJump) slots = slots.filter(s => s.category !== 'jump');
 
-  const filter = { places, quiet, hidden: settings.hidden ?? [] };
+  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump };
   let pools = slots.map(s => {
     const ranked = rankCandidates(candidatesFor(s.category, filter), { history, date, progress });
     if (s.replaced === 'jump' && s.category === 'balance') {
@@ -340,6 +356,7 @@ export function buildRulePlan({ date, places = ['home'], quiet = false, history 
     restSuggested: !!progress.restSuggested,
     contactLimit,
     noImpact,
+    noJump: cut.noJump,
     light: !!day?.light,
     mainRange: range,
     items: [...fixedItems(fixedWarm, 'warmup'), ...main, ...fixedItems(fixedCool, 'cooldown')],

@@ -7,8 +7,7 @@ import { createAudio } from './engine/audio.js';
 import { createWakeLock } from './engine/wakelock.js';
 import { autoTheme, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
-import { stableJson } from './domain/merge.js';
-import { buildRulePlan } from './domain/planner.js';
+import { buildRulePlan, planKeyOf } from './domain/planner.js';
 import { mountStart } from './ui/screens/start.js';
 import { mountFamily } from './ui/screens/family.js';
 import { mountMenu } from './ui/screens/menu.js';
@@ -17,6 +16,11 @@ import { mountEvaluate } from './ui/screens/evaluate.js';
 import { mountJournal } from './ui/screens/journal.js';
 import { mountStats } from './ui/screens/stats.js';
 import { mountSettings } from './ui/screens/settings.js';
+import { mountReview } from './ui/screens/review.js';
+import { createWeather, onceOk, refreshDayWeather } from './app/weather.js';
+import { verdictFor } from './domain/weather.js';
+import { weekStartOf } from './domain/load.js';
+import { dayChange } from './domain/week.js';
 import { createMediaStore } from './storage/media.js';
 import { FIREBASE } from './sync/config.js';
 import { createCloud } from './sync/cloud.js';
@@ -52,16 +56,14 @@ const ai = createAiClient({
   store: local,
 });
 const coach = createCoachFlow({ ai, repo, local });
+const weather = createWeather({ local, fetch: (...a) => fetch(...a) });
 
 // 가족 연결 — docs/plans/2026-12-27-family-sync-plan.md. 시험 모드(sandbox)는 진짜 서버에 연결하지 않는다
 const cloud = createCloud({ config: FIREBASE, local });
 const isAdmin = () => !sandbox && cloud.account()?.role === 'admin';
 const home = () => (isAdmin() ? 'family' : store.get().plan ? 'menu' : 'start'); // 메뉴를 아직 안 짰으면(관리자가 로그아웃) 첫 화면
 // 메뉴를 짤 때 쓰는 것 전부(도장·일지 확인은 메뉴와 상관없음). 달라지면 새로 짠다
-const planKey = () => {
-  const { growthSpurt, iceWed } = repo.settings();
-  return stableJson([growthSpurt, iceWed, repo.sessions().map(({ stamp, journalChecked, updatedAt, ...s }) => s)]);
-};
+const planKey = () => planKeyOf(repo.settings(), repo.sessions());
 let plannedFor = null; // 지금 메뉴를 짤 때의 값 (rebuildPlan)
 const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed }) => {
   const st = store.get();
@@ -71,6 +73,7 @@ const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ chan
   // 착지 상한·요일표 설정이나 훈련 기록이 달라지면 메뉴를 새로 짠다(다른 기기에서 어제 점프했으면 오늘은 점프를 뺀다).
   // 일지 같은 다른 변화에는 고쳐 둔 메뉴를 그대로 둔다
   if (planKey() !== plannedFor && st.plan && st.screen !== 'player') rebuildPlan();
+  else if (st.plan) syncWeather(); // 동네만 바뀌면 메뉴는 그대로, 날씨 알림만 새로
 } });
 const syncIfVisible = () => { if (document.visibilityState === 'visible') sync?.auto(); };
 
@@ -93,6 +96,8 @@ function showScreen(name) {
 
 store.subscribe((st, prev) => {
   if (st.screen !== prev.screen) showScreen(st.screen);
+  // 운동 중에 다른 기기에서 바뀐 설정·기록은 운동이 끝나고 메뉴로 돌아올 때 반영
+  if (prev.screen === 'player' && st.screen !== 'player' && st.plan && planKey() !== plannedFor) rebuildPlan();
   if (st.places !== prev.places || st.themeTick !== prev.themeTick) applyTheme();
 });
 
@@ -103,7 +108,13 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 // 오늘의 메뉴 (규칙 추천). 시간은 메뉴 길이를 자동으로 바꾸지 않고, 엄마가 고른 '짧게'만 반영.
 function rebuildPlan() {
   // '스트레칭만'·안내 닫기는 그날만 (앱을 켜 둔 채 날짜가 바뀌면 지움)
-  if (store.get().flagsDate !== today()) store.set({ flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false });
+  if (store.get().flagsDate !== today()) {
+    // 일요일 점검에서 정한 오늘 장소를 미리 고름 (메뉴에서 바꿀 수 있음)
+    const planned = repo.settings().weeks?.[weekStartOf(today())]?.days?.[today()];
+    store.set({ flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false,
+      weather: null, weatherDismissed: false, ...(planned ? { places: [planned.place] } : {}) });
+  }
+  syncWeather();
   const { places, short, restStretch } = store.get();
   const settings = repo.settings();
   plannedFor = planKey();
@@ -118,6 +129,23 @@ function rebuildPlan() {
   store.set({ plan: aiPlan && !store.get().useRule ? aiPlan : plan, aiAvailable: !!aiPlan, removed: [] });
 }
 
+// 날짜가 바뀌거나 동네를 새로 고르면(다른 기기에서도) 그날 예보를 다시 받음
+function syncWeather() { refreshDayWeather(store, `${today()}|${repo.settings().area ?? ''}`, checkWeather); }
+
+// 그날 날씨를 다시 확인: 계획 때와 달라졌으면 메뉴에 알림, 추우면 웜업 안내. 동네를 안 골랐으면 아무것도 안 띄움.
+// 예보를 못 받았으면(인터넷 없음) 인터넷이 돌아올 때·다음 메뉴 다시 짜기에서 다시 받음
+const checkWeather = onceOk(async key => {
+  const [date, area] = key.split('|');
+  if (!area) return true;
+  const data = await weather.get(area);
+  if (!data) return false;
+  const v = verdictFor(data, date);
+  const planned = repo.settings().weeks?.[weekStartOf(date)]?.days?.[date];
+  if (v && store.get().weatherFor === key) store.set({ weather: { change: dayChange(planned, v), cold: v.cold } });
+  return true;
+});
+window.addEventListener('online', () => { const { plan, weatherFor } = store.get(); if (plan && weatherFor) checkWeather(weatherFor); });
+
 mountStart(screens.start, {
   store, repo, today,
   onStart: async () => {
@@ -131,6 +159,7 @@ let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
 
 const journal = mountJournal(document.getElementById('journal'), { repo, local, today, isAdmin });
+const review = mountReview(document.getElementById('journal'), { repo, today, weather });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, journal,
@@ -147,7 +176,7 @@ const player = mountPlayer(screens.player, {
 });
 
 mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, journal, home,
+  store, repo, today, rebuildPlan, backup, journal, review, home,
   onStart: () => {
     store.set({ screen: 'player' });
     player.begin(store.get().plan);

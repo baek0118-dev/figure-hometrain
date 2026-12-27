@@ -5,7 +5,7 @@
 const L = (sets, workSec, restSec) => ({ sets, workSec, restSec });
 const R = (sets, reps, restSec) => ({ sets, reps, restSec });
 const JUMPS = ['waltz', 'salchow', 'toeloop'];
-const ALL = ['home', 'park', 'playground'];
+const ALL = ['home', 'park', 'playground', 'gym'];
 const OUT = ['park', 'playground'];
 const FLEX_CAUTION = '반동 금지, 통증이 있으면 바로 멈추기';
 // 트램펄린: 어른이 지켜볼 때·한 명씩 (AAP 권고, 훈련 내용 검토 §3)
@@ -31,19 +31,19 @@ const WARMUPS = [
 ];
 
 const COOLDOWNS_HOME = [
-  ex({ id: 'C01', name: '고양이-낙타', category: 'cooldown', mode: 'timed', equipment: ['mat'], places: ['home'], poseId: 'catCow',
+  ex({ id: 'C01', name: '고양이-낙타', category: 'cooldown', mode: 'timed', equipment: ['mat'], places: ['home', 'gym'], poseId: 'catCow',
     checkpoints: ['네 발 자세로 시작', '등을 둥글게, 오목하게', '숨에 맞춰 천천히'], caution: FLEX_CAUTION, levels: [L(1, 60, 0)] }),
-  ex({ id: 'C02', name: '나비 자세', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'butterfly',
+  ex({ id: 'C02', name: '나비 자세', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'butterfly',
     checkpoints: ['발바닥끼리 붙이기', '허리 곧게 세우기', '무릎은 힘 빼고 아래로'], caution: FLEX_CAUTION, levels: [L(2, 30, 5)] }),
-  ex({ id: 'C03', name: '앉아서 앞으로 숙이기', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'seatedFold',
+  ex({ id: 'C03', name: '앉아서 앞으로 숙이기', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'seatedFold',
     checkpoints: ['다리 쭉 펴고 앉기', '배부터 다리 쪽으로', '숨 내쉬며 조금씩'], caution: FLEX_CAUTION, levels: [L(2, 30, 5)] }),
-  ex({ id: 'C04', name: '엎드려 허벅지 앞 늘이기', category: 'cooldown', mode: 'hold', perSide: true, equipment: ['mat'], places: ['home'], poseId: 'sideQuad',
+  ex({ id: 'C04', name: '엎드려 허벅지 앞 늘이기', category: 'cooldown', mode: 'hold', perSide: true, equipment: ['mat'], places: ['home', 'gym'], poseId: 'sideQuad',
     checkpoints: ['엎드려 한 발목 잡기', '무릎끼리 나란히', '골반은 바닥에 꾹'], caution: FLEX_CAUTION, levels: [L(2, 25, 5)] }),
-  ex({ id: 'C05', name: '아기 자세', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'childPose',
+  ex({ id: 'C05', name: '아기 자세', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'childPose',
     checkpoints: ['엉덩이를 발뒤꿈치로', '팔은 앞으로 길게', '이마는 바닥에 편하게'], caution: FLEX_CAUTION, levels: [L(2, 30, 5)] }),
-  ex({ id: 'C06', name: '무릎 감싸 안기', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'kneeHug',
+  ex({ id: 'C06', name: '무릎 감싸 안기', category: 'cooldown', mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'kneeHug',
     checkpoints: ['누워서 무릎 껴안기', '허리를 바닥에 대기', '좌우로 살살 흔들기'], caution: FLEX_CAUTION, levels: [L(2, 30, 5)] }),
-  ex({ id: 'C07', name: '누워서 심호흡', category: 'cooldown', mode: 'timed', equipment: ['mat'], places: ['home'], poseId: 'breathe',
+  ex({ id: 'C07', name: '누워서 심호흡', category: 'cooldown', mode: 'timed', equipment: ['mat'], places: ['home', 'gym'], poseId: 'breathe',
     checkpoints: ['코로 4초 들이쉬기', '입으로 6초 내쉬기', '오늘도 잘했어!'], levels: [L(1, 60, 0)] }),
 ];
 
@@ -70,7 +70,7 @@ const JUMP = [
     checkpoints: ['무릎은 발끝 방향으로', '팔을 휘둘러 높이', '무릎 굽혀 사뿐히 착지'], caution: '무릎이 안쪽으로 모이면 멈추기',
     levels: [R(2, 6, 40), R(3, 6, 40), R(3, 8, 45), R(3, 10, 45), R(4, 10, 45)] }),
   ex({ id: 'J02', name: '가볍게 리듬 콩콩', category: 'jump', elements: JUMPS, mode: 'timed', quiet: false,
-    places: ['home', 'park'], poseId: 'pogo',
+    places: ['home', 'park', 'gym'], poseId: 'pogo',
     checkpoints: ['발끝으로 가볍게', '무릎은 살짝만 굽힘', '일정한 리듬으로'],
     levels: [L(2, 20, 30), L(3, 20, 30), L(3, 30, 30), L(4, 30, 30), L(4, 40, 30)] }),
   ex({ id: 'J03', name: '오프아이스 왈츠 점프', category: 'jump', elements: ['waltz'], mode: 'reps', impact: true, contactsPerRep: 1, quiet: false,
@@ -116,36 +116,36 @@ const JUMP = [
   // ── 새 동작(훈련 내용 검토 §2.1, 2026-10-12 승인): 1급 필수 싱글+싱글 콤비·프로그램 체력 ──
   // 그림은 우선 토룹 진입(toeloopEntry)을 빌려 씀. 점프 두 번 = 착지 두 번(contactsPerRep 2).
   ex({ id: 'J09', name: '착지 멈춤 → 토룹 (콤비 1)', category: 'jump', elements: ['waltz', 'salchow', 'toeloop'], mode: 'reps', impact: true, contactsPerRep: 2, quiet: false,
-    places: ['home', 'park'], poseId: 'toeloopEntry', secPerRep: 8,
+    places: ['home', 'park', 'gym'], poseId: 'toeloopEntry', secPerRep: 8,
     checkpoints: ['오른발 착지 1초 멈춤', '왼발 토 뒤로 찍기', '토룹 반~한 바퀴'], caution: '주변 1m 비우기, 미끄러운 양말 금지',
     levels: [R(2, 3, 45), R(3, 3, 45), R(3, 4, 45), R(3, 5, 50), R(4, 5, 50)] }),
   ex({ id: 'J10', name: '이어 뛰기 콤비 (콤비 2)', category: 'jump', elements: ['waltz', 'salchow', 'toeloop'], mode: 'reps', impact: true, contactsPerRep: 2, quiet: false,
-    places: ['home', 'park'], poseId: 'toeloopEntry', secPerRep: 8,
+    places: ['home', 'park', 'gym'], poseId: 'toeloopEntry', secPerRep: 8,
     checkpoints: ['착지-쭉-콕-점프', '프리 다리 돌려 찍기', '두 번째는 서두르지 않기'], caution: '콤비 1이 익숙해진 뒤에, 주변 1m 비우기',
     levels: [R(2, 2, 50), R(2, 3, 50), R(3, 3, 50), R(3, 4, 50), R(4, 4, 50)] }),
   ex({ id: 'J11', name: '프로그램 흉내 런스루', category: 'jump', elements: ['waltz', 'salchow', 'toeloop', 'upright'], mode: 'timed', quiet: false,
-    places: ['home', 'park'], poseId: 'waltzJump',
+    places: ['home', 'park', 'gym'], poseId: 'waltzJump',
     checkpoints: ['1분 30초 요소 순서대로', '점프는 뛰지 않고 자세만', '스핀도 자세만 잡기'], caution: '주변 2m 비우기, 힘들면 걸어서',
     levels: [L(1, 90, 60), L(1, 90, 60), L(2, 90, 90), L(2, 90, 90), L(2, 90, 90)] }),
 ];
 
 const SPIN = [
-  ex({ id: 'S01', name: '플랭크', category: 'spin', elements: ['upright'], mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'plank',
+  ex({ id: 'S01', name: '플랭크', category: 'spin', elements: ['upright'], mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'plank',
     checkpoints: ['머리부터 발끝까지 일자', '배꼽을 등 쪽으로', '숨 참지 않기'],
     levels: [L(3, 20, 30), L(3, 25, 30), L(3, 30, 30), L(4, 30, 30), L(4, 40, 30)] }),
-  ex({ id: 'S02', name: '사이드 플랭크', category: 'spin', elements: ['upright'], mode: 'hold', perSide: true, equipment: ['mat'], places: ['home'], poseId: 'sidePlank',
+  ex({ id: 'S02', name: '사이드 플랭크', category: 'spin', elements: ['upright'], mode: 'hold', perSide: true, equipment: ['mat'], places: ['home', 'gym'], poseId: 'sidePlank',
     checkpoints: ['팔꿈치는 어깨 바로 아래', '골반을 높이 들기', '몸이 일자로 길게'],
     levels: [L(2, 15, 20), L(3, 15, 20), L(3, 20, 20), L(3, 25, 20), L(3, 30, 20)] }),
-  ex({ id: 'S03', name: '할로우 홀드(바나나)', category: 'spin', elements: ['upright'], mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'hollow',
+  ex({ id: 'S03', name: '할로우 홀드(바나나)', category: 'spin', elements: ['upright'], mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'hollow',
     checkpoints: ['허리를 바닥에 붙이기', '팔다리 길게 뻗기', '힘들면 무릎 굽혀도 OK'],
     levels: [L(2, 15, 25), L(3, 15, 25), L(3, 20, 25), L(3, 25, 25), L(4, 25, 25)] }),
-  ex({ id: 'S04', name: '데드버그', category: 'spin', elements: ['upright'], mode: 'reps', equipment: ['mat'], places: ['home'], poseId: 'deadBug', secPerRep: 3,
+  ex({ id: 'S04', name: '데드버그', category: 'spin', elements: ['upright'], mode: 'reps', equipment: ['mat'], places: ['home', 'gym'], poseId: 'deadBug', secPerRep: 3,
     checkpoints: ['허리 바닥에 꾹', '반대 팔다리 함께 뻗기', '천천히 숨 내쉬며'],
     levels: [R(2, 8, 30), R(3, 8, 30), R(3, 10, 30), R(3, 12, 30), R(4, 12, 30)] }),
   ex({ id: 'S05', name: '업라이트 스핀 축 자세', category: 'spin', elements: ['upright'], mode: 'hold', perSide: true, poseId: 'spinAxis',
     checkpoints: ['배꼽을 등 쪽으로 당기기', '프리 발은 무릎 옆에', '정수리부터 위로 쭉'],
     levels: [L(2, 15, 20), L(3, 15, 20), L(3, 20, 20), L(3, 25, 20), L(4, 25, 20)] }),
-  ex({ id: 'S06', name: '슈퍼맨', category: 'spin', elements: ['upright', 'spiral'], mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'superman',
+  ex({ id: 'S06', name: '슈퍼맨', category: 'spin', elements: ['upright', 'spiral'], mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'superman',
     checkpoints: ['팔다리를 동시에 들기', '시선은 바닥', '목에 힘 빼기'], caution: '허리는 조금만 젖히기, 아프면 멈추기',
     levels: [L(2, 15, 25), L(3, 15, 25), L(3, 20, 25), L(4, 20, 25), L(5, 20, 25)] }),
   ex({ id: 'S07', name: '스핀 패드 업라이트 회전', category: 'spin', elements: ['upright'], mode: 'reps',
@@ -188,7 +188,7 @@ const BALANCE = [
     checkpoints: ['오른발 무릎 살짝 굽힘', '왼다리 뒤로 길게 뻗기', '팔 펴서 회전 멈추기'],
     levels: [L(2, 10, 20), L(3, 10, 20), L(3, 15, 20), L(3, 20, 20), L(4, 20, 20)] }),
   ex({ id: 'B03', name: '오프아이스 쓰리턴', category: 'balance', elements: ['threeturn'], mode: 'reps', perSide: true, poseId: 'threeTurn', secPerRep: 4,
-    places: ['home', 'park'],
+    places: ['home', 'park', 'gym'],
     checkpoints: ['무릎 굽혀 준비', '어깨 먼저 돌리고 턴', '턴 후 자세 멈추기'],
     levels: [R(2, 6, 30), R(3, 6, 30), R(3, 8, 30), R(3, 10, 30), R(4, 10, 30)] }),
   ex({ id: 'B04', name: '한발 데드리프트', category: 'balance', elements: ['spiral'], mode: 'reps', perSide: true, poseId: 'singleLegRdl', secPerRep: 4,
@@ -203,18 +203,18 @@ const FLEX = [
   ex({ id: 'F01', name: '스파이럴 자세 홀드', category: 'flex', elements: ['spiral'], mode: 'hold', perSide: true, poseId: 'spiral',
     checkpoints: ['벽이나 벤치 잡고 서기', '뒷다리를 엉덩이 높이로', '가슴 펴고 앞을 보기'], caution: FLEX_CAUTION,
     levels: [L(2, 15, 20), L(3, 15, 20), L(3, 20, 20), L(3, 25, 20), L(3, 30, 20)] }),
-  ex({ id: 'F02', name: '앞뒤 스플릿 스트레칭', category: 'flex', elements: ['split'], mode: 'hold', perSide: true, equipment: ['mat'], places: ['home'], poseId: 'frontSplit',
+  ex({ id: 'F02', name: '앞뒤 스플릿 스트레칭', category: 'flex', elements: ['split'], mode: 'hold', perSide: true, equipment: ['mat'], places: ['home', 'gym'], poseId: 'frontSplit',
     checkpoints: ['골반은 정면을 향하게', '무릎 펴고 천천히', '아프면 높이 낮추기'], caution: `${FLEX_CAUTION}. 누가 눌러 주지 않기`,
     levels: [L(2, 20, 15), L(2, 25, 15), L(3, 25, 15), L(3, 30, 15), L(4, 30, 15)] }),
-  ex({ id: 'F03', name: '좌우 개각(스트래들)', category: 'flex', elements: ['split'], mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'straddle',
+  ex({ id: 'F03', name: '좌우 개각(스트래들)', category: 'flex', elements: ['split'], mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'straddle',
     checkpoints: ['등을 곧게 세우기', '발끝은 천장으로', '숨 내쉬며 앞으로'], caution: `${FLEX_CAUTION}. 누가 눌러 주지 않기`,
     levels: [L(2, 25, 15), L(2, 30, 15), L(3, 30, 15), L(4, 30, 15), L(5, 30, 15)] }),
   // F04: 허리를 크게 젖히는 브릿지 대신 엉덩이 들기(척추분리증 위험 — 훈련 내용 검토 §2.2, 사용자 결정 2026-10-12)
-  ex({ id: 'F04', name: '엉덩이 들기', category: 'flex', elements: ['spiral'], mode: 'hold', equipment: ['mat'], places: ['home'], poseId: 'gluteBridge',
+  ex({ id: 'F04', name: '엉덩이 들기', category: 'flex', elements: ['spiral'], mode: 'hold', equipment: ['mat'], places: ['home', 'gym'], poseId: 'gluteBridge',
     checkpoints: ['누워서 무릎 세우기', '엉덩이만 천천히 들기', '등은 바닥에 그대로'], caution: '허리는 젖히지 않기, 통증이 있으면 바로 내려오기',
     levels: [L(2, 10, 20), L(3, 10, 20), L(3, 15, 20), L(3, 20, 20), L(4, 20, 20)] }),
   ex({ id: 'F05', name: '런지 고관절 늘이기', category: 'flex', elements: ['spiral', 'split'], mode: 'hold', perSide: true, poseId: 'lungeStretch',
-    places: ['home', 'park'],
+    places: ['home', 'park', 'gym'],
     checkpoints: ['앞무릎은 발목 위', '골반을 앞으로 밀기', '상체는 곧게 세우기'], caution: FLEX_CAUTION,
     levels: [L(2, 20, 15), L(2, 25, 15), L(3, 25, 15), L(3, 30, 15), L(4, 30, 15)] }),
   ex({ id: 'F07', name: '발 올려 햄스트링 늘이기', category: 'flex', elements: ['split', 'spiral'], mode: 'hold', perSide: true, poseId: 'benchHam',

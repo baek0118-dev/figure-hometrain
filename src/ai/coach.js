@@ -9,7 +9,7 @@ export const COACH_MODEL = 'claude-opus-5-5';
 const HISTORY_DAYS = 14;
 const NOTE_MAX = 200;
 const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
-const PLACE_KO = { home: '집', park: '공원', playground: '놀이터(방방)' };
+const PLACE_KO = { home: '집', park: '공원', playground: '놀이터(방방)', gym: '헬스장' };
 
 // ── 시스템 프롬프트 (고정 → 캐시) ─────────────────────
 function poolTable() {

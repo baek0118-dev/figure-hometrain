@@ -18,6 +18,7 @@ export const PLACE_EQUIPMENT = {
   home: ['none', 'mat', 'spinpad', 'wall'],
   park: ['none', 'rope'],
   playground: ['none', 'rope', 'trampoline'],
+  gym: ['none', 'mat'], // 아파트 헬스장 — 무거운 기구·러닝머신은 안 씀
 };
 
 export const WARMUP = ['W01', 'W02', 'W03', 'W04', 'W05', 'W06'];
@@ -32,10 +33,12 @@ export const COOLDOWN_SHORT = {
   home: ['C02', 'C03', 'C05', 'C07'],
   park: ['C11', 'C13', 'C14', 'C17'],
   playground: ['C11', 'C13', 'C14', 'C17'],
+  gym: ['C02', 'C03', 'C05', 'C07'],
 };
 
 export const COOLDOWN = {
   home: ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07'],
   park: STANDING_COOLDOWN,
   playground: STANDING_COOLDOWN,
+  gym: ['C01', 'C02', 'C03', 'C04', 'C05', 'C06', 'C07'],
 };

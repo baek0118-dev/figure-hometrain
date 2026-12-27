@@ -27,7 +27,7 @@ export function addItem(plan, exerciseId, { progress } = {}) {
   if (mains(plan).length >= MAX_MAIN) return { plan, error: 'full' };
   if (plan.items.some(i => i.exerciseId === exerciseId)) return { plan, error: 'duplicate' };
 
-  if (plan.noImpact && ex.impact) return { plan, error: 'noImpact' };
+  if ((plan.noImpact && ex.impact) || (plan.noJump && ex.category === 'jump')) return { plan, error: 'noImpact' };
 
   const next = copy(plan);
   let slot = next.slots.findIndex(s => s.category === ex.category);

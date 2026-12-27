@@ -5,7 +5,7 @@ import { weekday } from '../domain/dates.js';
 export const CAT_KO = { jump: '점프 탄력', spin: '스핀 코어', balance: '한발 밸런스', flex: '유연성', warmup: '웜업', cooldown: '쿨다운' };
 // 디자인 A(2026-10-26): 이모지 대신 영어 작은 제목 + 색 점(icons.js catDot)
 export const CAT_EN = { jump: 'Jump', spin: 'Spin', balance: 'Balance', flex: 'Flexibility', warmup: 'Warm-up', cooldown: 'Cool-down' };
-export const PLACE_KO = { home: '집', park: '공원', playground: '놀이터' };
+export const PLACE_KO = { home: '집', park: '공원', playground: '놀이터', gym: '헬스장' };
 export const MODE_BADGE = {
   normal: null,
   progress: '레벨업 데이',
