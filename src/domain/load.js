@@ -3,6 +3,7 @@
 // ② 이번 주 빙상 + 앱 운동 합계가 주 10시간(나이만큼)을 넘으면 안내.
 
 import { addDays, daysBetween, weekday } from './dates.js';
+import { LEVEL2_FROM } from '../data/level2.js';
 
 export const CONTACT_MAX = 60;
 export const CONTACT_START = 45;
@@ -25,7 +26,10 @@ function streakStart(history, date) {
 }
 
 export function contactLimitFor({ history = [], date, settings = {} }) {
-  const weeks = Math.floor(daysBetween(streakStart(history, date), date) / 7);
+  // 2급 시작일부터는 처음 4주 45회를 다시 센다
+  let start = streakStart(history, date);
+  if (date >= LEVEL2_FROM && start < LEVEL2_FROM) start = LEVEL2_FROM;
+  const weeks = Math.floor(daysBetween(start, date) / 7);
   let limit = CONTACT_START;
   for (let w = START_WEEKS; w <= weeks && limit < CONTACT_MAX; w++) limit = Math.min(CONTACT_MAX, Math.floor(limit * WEEKLY_GROWTH));
   return settings.growthSpurt ? Math.min(limit, CONTACT_GROWTH) : limit;

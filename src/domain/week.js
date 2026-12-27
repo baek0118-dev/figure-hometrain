@@ -1,7 +1,7 @@
 // 다음 주 계획(장소)과 일요일 점검 — docs/plans/2026-12-27-week-plan-plan.md
 // 점검 글(아픈 곳·잘된 것·안 된 것·행사)은 이 기기와 백업에만 둔다. AI 요청(ai/flow.js)에는 안 넣는다.
 import { addDays } from './dates.js';
-import { dayPlan } from './schedule.js';
+import { dayPlan, NO_IMPACT_DATES } from './schedule.js';
 import { templateFor } from './planner.js';
 import { weeklyLoad, weekStartOf, typedIce } from './load.js';
 
@@ -22,7 +22,7 @@ export function suggestVolume({ pain = '', tired = 0, totalHours = 0, growthSpur
 export const trainDays = (weekStart, settings = {}) =>
   Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)).filter(d => dayOf(d, settings)?.kind === 'train');
 
-// 새 요일표(2027-01-04~)가 없는 날은 옛 요일표(planner templateFor)
+// 새 요일표(2027-01-01~)가 없는 날은 옛 요일표(planner templateFor)
 function dayOf(date, settings) {
   const d = dayPlan(date, settings);
   if (d) return d;
@@ -43,7 +43,7 @@ export function reviewPrefill({ date, sessions = [], settings = {}, days = {} })
 }
 
 const OUTDOOR = ['park', 'playground'];
-const usualPlace = (date, settings) => (dayOf(date, settings)?.slots ?? []).some(s => s.category === 'jump' && !s.only) ? 'playground' : 'home'; // 런스루(only)는 집
+const usualPlace = (date, settings) => !NO_IMPACT_DATES.includes(date) && (dayOf(date, settings)?.slots ?? []).some(s => s.category === 'jump' && !s.only) ? 'playground' : 'home'; // 런스루(only)는 집
 const altPlace = settings => (settings.gymJump ? 'gym' : 'home');
 
 // 날씨를 본 추천. 밖으로 정했는데 날씨가 궂으면 실내(alt)로, 원래 바라던 곳은 want 에 남김.

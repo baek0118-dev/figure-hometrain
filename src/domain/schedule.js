@@ -1,15 +1,19 @@
 // 빙상 일정에 맞춘 요일표 — docs/plans/2026-12-27-ice-schedule-plan.md (사용자 확인 2026-12-27).
-// 2027-01-04(월)부터. 그 전 날짜는 data/templates.js 의 옛 요일표.
+// 2027-01-01(금)부터. 그 전 날짜는 data/templates.js 의 옛 요일표.
+// 1월 금요일 점프는 data/level2.js 의 표 — docs/plans/2026-12-27-level2-jan-plan.md
 
 import { addDays, daysBetween, weekday } from './dates.js';
+import { fridayJumps } from '../data/level2.js';
 
 const ICE_FROM = '2027-01-01';
-export const SCHEDULE_FROM = '2027-01-04';
+export const SCHEDULE_FROM = '2027-01-01';
+export const NO_IMPACT_DATES = ['2026-12-31']; // 1/1 첫 점프 전날은 강한 착지 없음
 const ICE_MIN = { 0: 120, 1: 80, 2: 120, 6: 120 }; // 일·월·화·토 매주
 const WED = 3;
 const WED_MIN = 120;                                // 수요일은 격주
 export const ICE_WED_CHOICES = ['2027-01-06', '2027-01-13'];
-export const FIRST_WEEK_CONTACTS = 35;              // 첫 주는 몸 상태를 보는 주
+export const FIRST_WEEKS_CONTACTS = 35;             // 처음 2주는 몸 상태를 보는 때
+const FIRST_DAY_CONTACTS = 30;                      // 1/1 첫날
 
 // settings.iceWed = 빙상이 있는 첫 수요일. 안 골랐으면 매주 있다고 봄(지상을 적게 하는 쪽).
 // 일요일 점검에서 그 주 수요일 빙상을 답했으면(settings.weeks[월].wedIce) 그 답이 먼저.
@@ -54,11 +58,12 @@ function basePlan(date, settings) {
   if (date < SCHEDULE_FROM) return null;
   const wd = weekday(date);
   const iceWeek = wedIce(addDays(date, WED - ((wd + 6) % 7 + 1)), settings); // 이번 주(월~일) 수요일
-  const contactMax = daysBetween(SCHEDULE_FROM, date) < 7 ? FIRST_WEEK_CONTACTS : Infinity;
+  const first = date === SCHEDULE_FROM;
+  const contactMax = first ? FIRST_DAY_CONTACTS : daysBetween(SCHEDULE_FROM, date) < 14 ? FIRST_WEEKS_CONTACTS : Infinity;
   if (wd === 4) return { kind: 'rest' };
   if (wd === 5) {
-    const slots = [focus('jump', ['J01', 'J03', 'J05']), slot('balance', ['B02']), slot('spin', ['S10'])];
-    return iceWeek
+    const slots = [{ ...focus('jump'), fixed: fridayJumps(date) }, slot('balance', ['B02']), slot('spin', ['S10'])];
+    return iceWeek || first
       ? { kind: 'train', capSec: 30 * 60, contactMax, slots }
       : { kind: 'train', capSec: 45 * 60, contactMax, slots: [...slots, slot('flex')] };
   }
@@ -68,7 +73,7 @@ function basePlan(date, settings) {
   if (wd === WED && !iceWeek) {
     return {
       kind: 'train', noImpact: true, capSec: 45 * 60, contactMax,
-      slots: [focus('spin', ['S10', 'S01', 'S04']), slot('balance', ['B03']), slot('flex', ['F01']),
+      slots: [focus('spin', ['S10', 'S12', 'S13']), slot('balance', ['B03']), { ...slot('spin'), only: ['S01', 'S04'] },
         { ...slot('jump'), only: ['J11'], once: true }], // 런스루: 점프는 자세만, 한 번
     };
   }

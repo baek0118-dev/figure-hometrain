@@ -7,11 +7,12 @@ import { removeItem, addItem, trimToFit, blockItems } from '../../domain/cart.js
 import { CAT_KO, CAT_EN, PLACE_KO, MODE_BADGE, esc, amountText, minutes } from '../format.js';
 import { weekday, addDays } from '../../domain/dates.js';
 import { icon, catDot } from '../icons.js';
+import { stageFor } from '../../data/level2.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 
 const SHORT_OPTIONS = [[null, '평소'], [25 * 60, '25분'], [15 * 60, '15분']];
-const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요', noImpact: '오늘은 점프 쉬는 날이야' };
+const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요', noImpact: '오늘은 점프 쉬는 날이야', notYet: '아직 배우기 전 동작이에요', notInTable: '이번 주 점프 표에 없어요' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
@@ -27,6 +28,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   };
 
   function header(st) {
+    const stage = stageFor(today());
     const placeBtn = p => `<button data-action="place" data-place="${p}" class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base ${st.places.includes(p) ? 'on' : ''}">${PLACE_KO[p]}</button>`;
     const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
     const iconBtn = (action, name, label) => `<button data-action="${action}" class="h-14 w-14 portrait:h-12 portrait:w-12 short:h-11 short:w-11 rounded-2xl bg-surface2 text-2xl flex items-center justify-center" aria-label="${label}">${icon(name)}</button>`;
@@ -35,6 +37,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
         <div class="mr-auto min-w-0">
           <div class="text-base short:text-sm font-semibold text-muted">${dateLine(today())}</div>
           <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
+          ${stage ? `<div class="text-base short:text-sm text-muted truncate">${stage.n}단계 ${stage.name} · 이번 달 목표: ${stage.goal}</div>` : ''}
         </div>
         <div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
         <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
@@ -144,8 +147,9 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       const ex = byId(item.exerciseId);
       return row(ex.name, amountText(item), `<button data-action="remove" data-idx="${idx}" class="h-14 px-5 shrink-0 rounded-xl bg-surface text-lg font-semibold flex items-center gap-1.5" aria-label="${esc(ex.name)} 빼기">${icon('minus')}빼기</button>`);
     }).join('') || '<div class="text-lg text-muted p-2">아래에서 담아 보자!</div>';
-    const lib = candidatesFor(s.category, { places: st.places, quiet: plan.quiet, hidden: settings.hidden, gymJump: !!settings.gymJump })
-      .filter(ex => !inPlan.has(ex.id) && (!plan.noImpact || !ex.impact) && (!plan.noJump || ex.category !== 'jump'))
+    const lib = candidatesFor(s.category, { places: st.places, quiet: plan.quiet, hidden: settings.hidden, gymJump: !!settings.gymJump, date: plan.date })
+      .filter(ex => !inPlan.has(ex.id) && (!plan.noImpact || !ex.impact) && (!plan.noJump || ex.category !== 'jump') &&
+        (!plan.jumpTable || ex.category !== 'jump' || !ex.impact || plan.jumpTable.includes(ex.id)))
       .map(ex => {
         const it = makeItem(ex, { block: 'main', level: progress.levels?.[ex.id] ?? 1 });
         return row(ex.name, `${amountText(it)}${it.level > 1 ? ` · Lv${it.level}` : ''}${ex.impact ? ' · 강한 착지' : ''}`,
@@ -174,7 +178,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       <div class="kicker flex items-center gap-2 mb-1">${catDot('flex', 8)}${CAT_EN.cooldown}</div><div>${rows}</div></div>`;
   }
 
-  // 완전 휴식(2027-01-04 부터 목요일, 그 전엔 일요일)과 얼음 타는 날: 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
+  // 완전 휴식(2027-01-01 부터 목요일, 그 전엔 일요일)과 얼음 타는 날: 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
   function restView(st) {
     const tops = topCards(st);
     const [ico, kicker, title, text] = st.plan.iceDay

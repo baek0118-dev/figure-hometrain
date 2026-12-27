@@ -134,6 +134,12 @@ export const POSES = {
     P({ torso: 15, legR: [30, -20, 90], legL: [28, -22, 90], armR: [80, 85], armL: [75, 80], props: ['tramp'] }),
   ], 600),
 
+  tuckJump: A([
+    P({ torso: 25, ...squatLegs, armR: [70, 80], armL: [-40, -30] }),
+    P({ legR: [8, 8, 150], legL: [-8, -8, 150], ...armsChest, air: 25, props: ['spin'] }),
+    P({ torso: 15, ...squatLegs, armR: [90, 90], armL: [-90, -90] }),
+  ], 550),
+
   // ── 스핀 코어 ──
   plank: P({ ...prone, head: 95, legR: [-90, -90, 0], legL: [-90, -90, 0], armR: [0, 90], armL: [0, 88] }),
   sidePlank: F({ torso: 70, head: 70, legR: [-70, -70, -160], legL: [-72, -72, -160], armL: [0, 90], armR: [175, 175], anchor: 'center' }),
@@ -146,6 +152,8 @@ export const POSES = {
     P({ ...lying, legL: [100, 100, 170], legR: [180, 90, 180], armL: [180, 180], armR: [-100, -100] }),
   ], 1100),
   spinAxis: P({ legR: [0, 0, 90], legL: [45, -50, 120], ...armsChest, anchor: 'ankleR' }),
+  seatSpin: P({ torso: 30, head: 10, legR: [80, -20, 90], legL: [78, 78, 130], armR: [85, 85], armL: [80, 80], props: ['wall'], anchor: 'ankleR' }),
+  camel: P({ torso: 88, head: 60, legR: [0, 0, 90], legL: [-90, -90, -60], armR: [40, 60], armL: [-60, -80], props: ['wall'], anchor: 'ankleR' }),
   superman: A([
     P({ ...prone, torso: 88, head: 88, legR: [-92, -92, -20], legL: [-92, -92, -20], armR: [92, 92], armL: [92, 92] }),
     P({ ...prone, torso: 80, head: 75, legR: [-100, -100, -20], legL: [-100, -100, -20], armR: [102, 102], armL: [102, 102] }),

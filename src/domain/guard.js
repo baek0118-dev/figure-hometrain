@@ -6,6 +6,7 @@ import {
   candidatesFor, contacts, jumpBlocked, makeItem, summarize, CONTACT_LIMIT, MAIN_RANGE,
 } from './planner.js';
 import { daysBetween } from './dates.js';
+import { fridayJumps } from '../data/level2.js';
 import { LEVEL_MIN, LEVEL_MAX } from './adapt.js';
 import { FORBIDDEN_WORDS } from './xp.js';
 import { CATEGORIES } from './validate.js';
@@ -36,7 +37,7 @@ export function guardAiPlan(ai, ctx) {
   if (!ai || ai.forDate !== date) return reject('forDate 불일치');
   if (!Array.isArray(ai.items) || ai.items.length === 0) return reject('본운동 없음');
 
-  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump };
+  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump, date };
   const noImpact = jumpBlocked(history, date) || rulePlan.mode === 'recovery' || !!rulePlan.noImpact;
   const slots = rulePlan.slots.map(s => ({ ...s }));
   const slotOf = cat => {
@@ -58,6 +59,8 @@ export function guardAiPlan(ai, ctx) {
     if (noImpact && ex.impact) { drop('오늘은 강한 착지 쉬는 날'); continue; }
     if (rulePlan.noJump && ex.category === 'jump') { drop('이번 주는 점프 쉬는 주'); continue; }
 
+    if (rulePlan.jumpTable && ex.category === 'jump' && ex.impact && !rulePlan.jumpTable.includes(id)) { drop('이번 주 점프 표에 없음'); continue; }
+
     const cur = progress.levels?.[id] ?? LEVEL_MIN;
     const want = Number.isInteger(raw.level) ? raw.level : cur;
     const level = clamp(want, Math.max(LEVEL_MIN, cur - 1), Math.min(LEVEL_MAX, cur + 1));
@@ -68,6 +71,8 @@ export function guardAiPlan(ai, ctx) {
     const wantSets = Number.isInteger(raw.sets) ? raw.sets : item.sets;
     item.sets = clamp(wantSets, Math.max(1, lvSets - 1), Math.min(5, lvSets + 1));
     if (slots[item.slot].once) item.sets = 1; // 런스루는 한 번만
+    const row = rulePlan.jumpTable && fridayJumps(date).find(r => r.id === id);
+    if (row) { item.sets = Math.min(item.sets, row.sets); item.reps = row.reps; }
     if (item.sets !== wantSets) fixes.push(`${id}: sets ${wantSets}→${item.sets}`);
     item.note = kidText(raw.note, TEXT_LIMITS.note, '', `${id} note`, fixes);
     main.push(item);

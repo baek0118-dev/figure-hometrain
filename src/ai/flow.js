@@ -51,7 +51,7 @@ export function createCoachFlow({ ai, repo, local }) {
   async function afterSession(session) {
     const p = paramsFor(session.id);
     if (!p) return { status: 'failed', error: 'nosession' };
-    if (p.restDay) return { status: 'restDay' }; // 2027-01-03 까지: 다음 날이 일요일이면 요청 안 함
+    if (p.restDay) return { status: 'restDay' }; // 2026-12-31 까지: 다음 날이 일요일이면 요청 안 함
     // 얼음 탄 뒤 스트레칭만 한 기록으로는 이미 받은 추천을 다시 사지 않음
     if (saved(p.forDate) && !(session.planned ?? []).some(i => i.block === 'main')) return { status: 'saved', forDate: p.forDate };
     const r = await ai.call(p.params);

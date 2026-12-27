@@ -127,6 +127,10 @@ const JUMP = [
     places: ['home', 'park', 'gym'], poseId: 'waltzJump',
     checkpoints: ['1분 30초 요소 순서대로', '점프는 뛰지 않고 자세만', '스핀도 자세만 잡기'], caution: '주변 2m 비우기, 힘들면 걸어서',
     levels: [L(1, 90, 60), L(1, 90, 60), L(2, 90, 90), L(2, 90, 90), L(2, 90, 90)] }),
+  ex({ id: 'J12', name: '빨리 모으기 점프', category: 'jump', elements: ['salchow', 'toeloop'], mode: 'reps', impact: true, contactsPerRep: 1, quiet: false,
+    secPerRep: 3, from: '2027-01-08', poseId: 'tuckJump',
+    checkpoints: ['뜨자마자 팔 가슴 앞으로', '다리는 꼬아서 곧게', '팔 펴고 두 발로 착지'], caution: '주변 1m 비우기, 회전하지 않기',
+    levels: [R(2, 5, 40), R(3, 5, 40), R(3, 6, 45), R(3, 8, 45), R(4, 8, 45)] }),
 ];
 
 const SPIN = [
@@ -178,6 +182,12 @@ SPIN.push(
     checkpoints: ['오른발을 패드에', '반 바퀴부터 한 바퀴씩', '뒤로 기울지 않기'],
     caution: '매트 위 금지, 딱딱한 바닥에서. 주변 1m 비우기, 어지러우면 앉기',
     levels: [R(2, 3, 30), R(3, 3, 30), R(3, 4, 30), R(3, 5, 30), R(3, 6, 30)] }),
+  ex({ id: 'S12', name: '시트 스핀 자세', category: 'spin', elements: ['upright'], mode: 'hold', perSide: true, from: '2027-01-04', poseId: 'seatSpin',
+    checkpoints: ['벽이나 의자 잡기', '무릎은 발끝 방향으로', '앉은 채 등 곧게'], caution: '무릎이 아프면 덜 앉기',
+    levels: [L(2, 10, 20), L(2, 15, 20), L(3, 15, 20), L(3, 20, 20), L(4, 20, 20)] }),
+  ex({ id: 'S13', name: '카멜 자세', category: 'spin', elements: ['upright', 'spiral'], mode: 'hold', perSide: true, from: '2027-01-04', poseId: 'camel',
+    checkpoints: ['윗몸·뒷다리 바닥과 나란히', '허리 젖히지 않기', '벽이나 의자 잡아도 OK'],
+    levels: [L(2, 15, 20), L(3, 15, 20), L(3, 20, 20), L(3, 25, 20), L(4, 25, 20)] }),
 );
 
 const BALANCE = [

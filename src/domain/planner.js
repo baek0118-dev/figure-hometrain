@@ -9,7 +9,7 @@ import { compileSession, estimateSec } from './timeline.js';
 import { weekday, addDays, daysBetween } from './dates.js';
 import { emptyProgress, LEVEL_MAX } from './adapt.js';
 import { contactLimitFor, CONTACT_MAX } from './load.js';
-import { dayPlan, weekCut } from './schedule.js';
+import { dayPlan, weekCut, NO_IMPACT_DATES } from './schedule.js';
 import { stableJson } from './merge.js';
 
 export const MAIN_RANGE = {          // 본운동 목표(초)
@@ -43,11 +43,12 @@ function usableAt(ex, place, gymJump) {
   return ex.places.includes(place) && ex.equipment.every(q => PLACE_EQUIPMENT[place].includes(q));
 }
 
-export function candidatesFor(category, { places, quiet = false, hidden = [], gymJump = false }) {
+export function candidatesFor(category, { places, quiet = false, hidden = [], gymJump = false, date }) {
   return EXERCISES.filter(ex =>
     ex.category === category &&
     places.some(p => usableAt(ex, p, gymJump)) &&
     (!quiet || ex.quiet) &&
+    !(date && ex.from > date) &&
     !hidden.includes(ex.id));
 }
 
@@ -145,7 +146,7 @@ export function summarize(plan) {
 }
 
 // 시간 맞추기로 늘릴 수 있는 세트: 레벨 세트 +2, 최대 5 (공원처럼 고를 동작이 적은 곳 대비)
-const maxSets = (item) => (item.once ? item.baseSets : Math.min(5, item.baseSets + 2));
+const maxSets = (item) => (item.once || item.fixed ? item.baseSets : Math.min(5, item.baseSets + 2)); // 표 동작은 표의 세트까지
 
 // ── 시간 맞추기 ──────────────────────────────────────
 function fitTime(main, pools, slots, range, ctx) {
@@ -232,7 +233,7 @@ export const planKeyOf = ({ growthSpurt, iceWed, gymJump }, sessions) =>
 
 export function buildRulePlan(args) {
   const { date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false } = args;
-  const day = dayPlan(date, settings); // 2027-01-04 부터 빙상 일정에 맞춘 요일표, 그 전은 null
+  const day = dayPlan(date, settings); // 2027-01-01 부터 빙상 일정에 맞춘 요일표, 그 전은 null
   const cut = day ? { noJump: !!day.noJump, half: false } : weekCut(date, settings); // 옛 요일표 날도 점검의 줄이기를 따름
   // 옛 요일표 날의 '절반': 새 요일표(capSec/2)처럼 평소 메뉴 시간의 절반을 상한으로. '오늘은 짧게'와 겹치면 더 작은 쪽
   if (cut.half && !args.halfDone) {
@@ -243,6 +244,8 @@ export function buildRulePlan(args) {
   const tpl = day ? { rest: day.kind === 'rest', slots: day.slots ?? [] } : templateFor(date);
   const mode = tpl.rest ? 'rest' : effectiveMode(progress, history, date);
   const notes = [];
+  const table = day?.slots?.find(s => s.fixed)?.fixed.map(r => r.id); // 금요일 점프 표
+  const jumpTable = table && { jumpTable: table };
   const contactLimit = Math.floor(Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity) * (day?.contactScale ?? (cut.half ? 0.5 : 1)));
 
   // 일요일 완전 휴식(훈련 내용 검토 §116·132, 3단계): 메뉴 없이 쉬는 날. 원하면 스트레칭(쿨다운)만.
@@ -252,7 +255,7 @@ export function buildRulePlan(args) {
     const items = restStretch ? fixedItems((iceDay ? COOLDOWN_SHORT : COOLDOWN)[cooldownPlace(places)], 'cooldown') : [];
     return summarize({
       date, places, quiet, mode, restDay: tpl.rest, fullRest: !restStretch, stretchOnly: restStretch, iceDay,
-      slots: [], notes, restSuggested: false, contactLimit, items,
+      slots: [], notes, restSuggested: false, contactLimit, items, ...jumpTable,
     });
   }
   let slots = tpl.slots.map(s => ({ ...s }));
@@ -267,7 +270,7 @@ export function buildRulePlan(args) {
   if (size === 'tooLate') {
     return summarize({
       date, places, quiet, mode, restDay: tpl.rest, tooLate: true, slots: [], notes, contactLimit,
-      restSuggested: !!progress.restSuggested, items: fixedItems(fixedCool, 'cooldown'),
+      restSuggested: !!progress.restSuggested, items: fixedItems(fixedCool, 'cooldown'), ...jumpTable,
     });
   }
   if (size === 'mini') slots = slots.slice(0, 1);
@@ -280,21 +283,21 @@ export function buildRulePlan(args) {
   }
 
   // 점프 블록 대체: 회복 모드 또는 안전 규칙. 이날은 다른 블록의 강한 착지도 뺀다.
-  const noImpact = mode === 'recovery' || !!day?.noImpact || cut.noJump || jumpBlocked(history, date);
+  const noImpact = mode === 'recovery' || !!day?.noImpact || cut.noJump || NO_IMPACT_DATES.includes(date) || jumpBlocked(history, date);
   if (mode === 'recovery') notes.push('recovery');
   if (noImpact && slots.some(s => s.category === 'jump' && !s.only)) {
     slots = slots.map(s => {
       if (s.category !== 'jump' || s.only) return s;
       const has = c => slots.some(x => x.category === c);
       const to = mode === 'recovery' && has('balance') ? 'flex' : 'balance';
-      return { ...s, category: to, prefer: [], replaced: 'jump' };
+      return { ...s, category: to, prefer: [], fixed: undefined, replaced: 'jump' };
     });
     if (mode !== 'recovery') notes.push('jumpRest');
   }
   // 아픈 주·점프 빼기 주: 강한 착지 없는 점프(콩콩·줄넘기·런스루)도 뺌
   if (cut.noJump) slots = slots.filter(s => s.category !== 'jump');
 
-  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump };
+  const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump, date };
   let pools = slots.map(s => {
     const ranked = rankCandidates(candidatesFor(s.category, filter), { history, date, progress });
     if (s.replaced === 'jump' && s.category === 'balance') {
@@ -302,16 +305,19 @@ export function buildRulePlan(args) {
       if (b02 > 0) ranked.unshift(...ranked.splice(b02, 1));
     }
     // 요일표가 먼저 하라고 한 동작을 앞으로, only 가 있으면 그것만
-    const prefer = (s.only ?? s.prefer ?? []).map(id => ranked.find(e => e.id === id)).filter(Boolean);
-    const list = s.only ? prefer : [...prefer, ...ranked.filter(e => !prefer.includes(e))];
+    const prefer = (s.fixed?.map(r => r.id) ?? s.only ?? s.prefer ?? []).map(id => ranked.find(e => e.id === id)).filter(Boolean);
+    // 표 점프가 장소·소음·숨김으로 다 빠지면 착지 없는 점프로 채움(표 밖 강한 착지는 안 넣음)
+    const list = s.only || (s.fixed && prefer.length) ? prefer : s.fixed ? ranked.filter(e => !e.impact) : [...prefer, ...ranked.filter(e => !prefer.includes(e))];
     return noImpact ? list.filter(e => !e.impact) : list;
   });
 
   const make = (ex, k) => {
     const item = makeItem(ex, { block: 'main', slot: k, level: progress.levels?.[ex.id] ?? 1, mode, progress });
     if (slots[k].once) { item.once = true; item.sets = 1; }
+    const row = slots[k].fixed?.find(r => r.id === ex.id);
+    if (row) Object.assign(item, { sets: row.sets, reps: row.reps, fixed: true }); // 표의 양은 레벨과 상관없음
     item.baseSets = item.sets;
-    if (mode === 'progress' && slots[k].focus) {
+    if (mode === 'progress' && slots[k].focus && !row) {
       const lvSets = ex.levels[item.level - 1].sets;
       if (lvSets < ex.levels[LEVEL_MAX - 1].sets || lvSets < 5) {
         item.sets = Math.min(5, lvSets + 1);
@@ -324,6 +330,15 @@ export function buildRulePlan(args) {
   // 처음 채우기: 집중 3개, 나머지 2개 (같은 날 중복 없음, 접촉 상한 지킴)
   const main = [];
   slots.forEach((s, k) => {
+    if (s.fixed) { // 표는 전부 담고, 착지 상한을 넘으면 세트가 많은 것부터 줄임
+      main.push(...pools[k].splice(0).map(ex => make(ex, k)));
+      while (contacts(main) > contactLimit) {
+        const big = main.filter(i => i.fixed && i.sets > 1).sort((a, b) => b.sets - a.sets)[0];
+        if (big) big.sets -= 1;
+        else main.pop();
+      }
+      return;
+    }
     const want = s.focus ? START_PER_SLOT.focus : START_PER_SLOT.other;
     let n = 0;
     while (n < want && pools[k].length) {
@@ -346,7 +361,7 @@ export function buildRulePlan(args) {
   }
 
   fitTime(main, pools, slots, range, { make, limit: contactLimit });
-  for (const i of main) { delete i.baseSets; delete i.floorSets; delete i.once; }
+  for (const i of main) { delete i.baseSets; delete i.floorSets; delete i.once; delete i.fixed; }
 
   const plan = {
     date, places, quiet, mode,
@@ -360,6 +375,7 @@ export function buildRulePlan(args) {
     light: !!day?.light,
     mainRange: range,
     items: [...fixedItems(fixedWarm, 'warmup'), ...main, ...fixedItems(fixedCool, 'cooldown')],
+    ...jumpTable,
   };
   return summarize(plan);
 }
