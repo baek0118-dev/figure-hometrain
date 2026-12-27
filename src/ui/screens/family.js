@@ -12,7 +12,7 @@ const UNDO_MS = 7 * 86400000;
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const md = d => { const [, m, day] = d.split('-').map(Number); return `${m}월 ${day}일`; };
 
-export function mountFamily(el, { store, repo, today, journal, sync, openMenu }) {
+export function mountFamily(el, { store, repo, today, journal, opinions, sync, openMenu }) {
   let back = 0; // 몇 주 전
   let giftError = '';
   const once = tapGuard();
@@ -56,7 +56,7 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
         <header class="flex items-center gap-2">
           <div class="flex-1 min-w-0"><div class="text-base font-semibold text-muted nums">${md(w.start)} ~ ${md(w.end)}</div>
             <div class="text-[26px] font-bold tracking-tight">${['이번 주', '지난주'][back] ?? `${back}주 전`} 훈련</div></div>
-          ${small('prev', 'chevronLeft', '한 주 앞')}${small('next', 'chevronRight', '한 주 뒤', back === 0)}${small('settings', 'gear', '설정')}
+          ${small('prev', 'chevronLeft', '한 주 앞')}${small('next', 'chevronRight', '한 주 뒤', back === 0)}${opinions ? small('opinions', 'edit', '의견 상자') : ''}${small('settings', 'gear', '설정')}
         </header>
         <section class="card rounded-3xl px-5 py-5 flex flex-col gap-3">
           <div><div class="text-base font-semibold text-muted">모두 합쳐서</div><div class="text-[40px] leading-tight font-bold tracking-tight nums">${hm(w.totalMin)}</div></div>
@@ -78,6 +78,7 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
       case 'prev': back++; render(); break;
       case 'next': back = Math.max(0, back - 1); render(); break;
       case 'journal': journal.open(b.dataset.date, render); break;
+      case 'opinions': opinions.open(); break;
       case 'stats': case 'settings': store.set({ screen: b.dataset.action }); break;
       case 'menu': openMenu(); break;
       case 'sync': sync.run(); break;

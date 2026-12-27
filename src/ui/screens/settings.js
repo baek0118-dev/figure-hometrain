@@ -287,7 +287,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
         sync?.signOut(); // 먼저: 아니면 서버 기록이 바로 되살아난다
-        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak']) local.remove(k);
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak', 'opinions', 'opinions.bak']) local.remove(k);
         confirmReset = false; flash(sync ? '이 기기에서 전부 지웠어요. 서버 기록은 남아 있어요' : '전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();

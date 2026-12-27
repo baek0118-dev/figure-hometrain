@@ -7,6 +7,7 @@ import { rebuildStats } from '../domain/xp.js';
 import { ICE_WEEK, iceWeeks, typedIce } from '../domain/load.js';
 import { mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
 import { AREAS } from '../domain/weather.js';
+import { REQUEST_KINDS, REQUEST_MAX } from '../domain/requests.js';
 
 const APP = 'yuha-figure-hometrain';
 
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS = {
 
 // 백업 파일 안쪽 검사 — 깨진 기록이 하나라도 저장되면 메뉴·달력이 열리지 않는다
 const isObj = x => x != null && typeof x === 'object' && !Array.isArray(x);
+const OPINION_STATUS = ['new', 'sent', 'done'];
 const isDate = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x);
 const optional = (x, ok) => x == null || ok(x);
 const validSession = s => isObj(s) && typeof s.id === 'string' && isDate(s.date)
@@ -63,6 +65,9 @@ const COUPONS = {
   requests: d => couponDoc(d) && typeof d.gift === 'string' && typeof d.name === 'string' && isCost(d.cost)
     && isDate(d.date) && optional(d.cancelled, v => typeof v === 'boolean'),
   answers: d => couponDoc(d) && typeof d.ok === 'boolean' && isCost(d.cost, 0) && typeof d.name === 'string',
+  // 의견 상자(만들고 싶은 기능·불편한 점) — 서버 문서 q_<id>. 깃허브(공개)에는 안 감
+  opinions: d => couponDoc(d) && d.kind in REQUEST_KINDS && typeof d.text === 'string' && !!d.text.trim() && d.text.length <= REQUEST_MAX
+    && Number.isFinite(d.at) && OPINION_STATUS.includes(d.status) && ['kid', 'admin'].includes(d.by),
 };
 const validEntry = kind => ([id, d]) => COUPONS[kind](d) && d.id === id;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -180,7 +185,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
   function syncData() {
     const s = store.get('settings', {}), at = store.get('settingsAt', {});
     const shared = Object.fromEntries(sharedKeys(s, at).map(k => [k, { v: s[k] ?? null, t: at[k] ?? 0 }]));
-    return mergeRecords({ sessions: sessions(), days: days(), shared, gifts: gifts(), requests: requests(), answers: answers() },
+    return mergeRecords({ sessions: sessions(), days: days(), shared, gifts: gifts(), requests: requests(), answers: answers(), opinions: store.get('opinions', {}) },
       { sessions: [], days: {}, shared: store.get('settingsOther', {}) });
   }
 
@@ -218,6 +223,20 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     return { ok: true, changed };
   }
 
+  // 의견 상자 — 최신 먼저. 상태를 바꾸면 updatedAt 이 늘어 기기끼리 늦게 고친 쪽으로 합쳐진다
+  const opinions = () => Object.values(store.get('opinions', {})).sort((a, b) => b.at - a.at);
+  function saveOpinion({ kind, text, by = 'admin' } = {}) {
+    const at = stamp(...opinions().map(q => q.at));
+    return putCoupon('opinions', { id: `q${newId()}`, kind, text: typeof text === 'string' ? text.trim() : '', at, status: 'new', by: by === 'kid' ? 'kid' : 'admin' });
+  }
+  function markOpinions(ids, status) {
+    const all = store.get('opinions', {}), hit = ids.filter(id => all[id]);
+    if (!OPINION_STATUS.includes(status) || !hit.length) return { ok: false, error: 'invalid' };
+    const next = { ...all };
+    for (const id of hit) next[id] = { ...all[id], status, updatedAt: stamp(all[id].updatedAt) };
+    return store.set('opinions', next, { backup: true });
+  }
+
   function exportJson() {
     return {
       app: APP,
@@ -230,6 +249,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
       gifts: gifts(),
       requests: requests(),
       answers: answers(),
+      opinions: store.get('opinions', {}),
     };
   }
 
@@ -291,8 +311,9 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
 
   const told = f => (...a) => { const r = f(...a); if (r.ok) onWrite(); return r; };
   return {
-    sessions, days, day, progress, stats, settings, gifts, requests, answers, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
+    sessions, days, day, progress, stats, settings, gifts, requests, answers, opinions, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
     saveSession: told(saveSession), saveDay: told(saveDay), stampDay: told(stampDay), saveSettings: told(saveSettings), importJson: told(importJson),
     saveGift: told(saveGift), requestGift: told(requestGift), cancelRequest: told(cancelRequest), answerRequest: told(answerRequest),
+    saveOpinion: told(saveOpinion), markOpinions: told(markOpinions),
   };
 }

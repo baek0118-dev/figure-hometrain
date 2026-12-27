@@ -27,15 +27,15 @@ function toDocs({ sessions, days, shared }) {
 }
 
 // 쿠폰 문서는 따로: 새 서버 규칙을 게시하기 전엔 거절되므로 기존 기록과 섞지 않는다. g_·a_ 는 관리자만 쓸 수 있다
-const KINDS = [['g_', 'gifts'], ['r_', 'requests'], ['a_', 'answers']];
-const couponDocs = (data, admin) => KINDS.filter(([p]) => admin || p === 'r_')
+const KINDS = [['g_', 'gifts'], ['r_', 'requests'], ['a_', 'answers'], ['q_', 'opinions']];
+const couponDocs = (data, admin) => KINDS.filter(([p]) => admin || p === 'r_' || p === 'q_')
   .flatMap(([p, k]) => Object.values(data[k]).map(v => ({ id: p + v.id, json: stableJson(v) })));
 
 // 아는 문서 종류. 종류가 늘면 한 번 전부 다시 받는다 — 옛 판이 모르고 버린 문서를 '받았음'으로 적어 두었기 때문
 const KNOWN = ['s_', 'd_', 'settings', ...KINDS.map(([p]) => p)].join();
 
 function fromDocs(docs) {
-  const got = { sessions: [], days: {}, shared: {}, gifts: {}, requests: {}, answers: {} };
+  const got = { sessions: [], days: {}, shared: {}, gifts: {}, requests: {}, answers: {}, opinions: {} };
   for (const { id, json } of docs) {
     let v;
     try { v = JSON.parse(json); } catch { continue; }

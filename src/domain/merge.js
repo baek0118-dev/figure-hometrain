@@ -43,5 +43,6 @@ export function mergeRecords(a, b) {
     gifts: byId('gifts'),
     requests: byId('requests'),
     answers: byId('answers'),
+    opinions: byId('opinions'),
   };
 }

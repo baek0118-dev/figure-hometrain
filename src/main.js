@@ -14,6 +14,7 @@ import { mountMenu } from './ui/screens/menu.js';
 import { mountPlayer } from './ui/screens/player.js';
 import { mountEvaluate } from './ui/screens/evaluate.js';
 import { mountJournal } from './ui/screens/journal.js';
+import { mountRequests } from './ui/screens/requests.js';
 import { mountStats } from './ui/screens/stats.js';
 import { mountCoupons } from './ui/screens/coupons.js';
 import { mountSettings } from './ui/screens/settings.js';
@@ -161,6 +162,9 @@ const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-
 
 const journal = mountJournal(document.getElementById('journal'), { repo, local, today, isAdmin });
 const review = mountReview(document.getElementById('journal'), { repo, today, weather });
+// 보낼 글에 적을 앱 판 — sw.js 의 VERSION
+const appVersion = () => fetch('sw.js').then(r => r.text()).then(t => t.match(/VERSION = '([^']+)'/)?.[1] ?? '');
+const opinions = mountRequests(document.getElementById('journal'), { repo, today, isAdmin, version: appVersion });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, journal,
@@ -177,7 +181,7 @@ const player = mountPlayer(screens.player, {
 });
 
 mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, journal, review, home,
+  store, repo, today, rebuildPlan, backup, journal, review, opinions, home,
   onStart: () => {
     store.set({ screen: 'player' });
     player.begin(store.get().plan);
@@ -186,7 +190,7 @@ mountMenu(screens.menu, {
 
 const coupons = mountCoupons(document.getElementById('journal'), { store, repo, today, sync });
 mountStats(screens.stats, { store, repo, today, journal, coupons, home });
-const family = mountFamily(screens.family, { store, repo, today, journal, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
+const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
 mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home });
 
 // 공원에서 끝낸 운동의 AI 추천: 앱을 열 때·인터넷이 돌아올 때 처리

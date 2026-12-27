@@ -16,7 +16,7 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, review, onStart, home = () => 'menu' }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, review, opinions, onStart, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -41,7 +41,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
         </div>
         <div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
         <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
-        ${home() === 'family' ? iconBtn('family', 'back', '이번 주 보기') : ''}${iconBtn('stats', 'chart', '내 스탯')}${home() === 'family' ? '' : iconBtn('settings', 'gear', '설정')}
+        ${home() === 'family' ? iconBtn('family', 'back', '이번 주 보기') : ''}${opinions ? iconBtn('opinions', 'edit', '의견 상자') : ''}${iconBtn('stats', 'chart', '내 스탯')}${home() === 'family' ? '' : iconBtn('settings', 'gear', '설정')}
       </header>`;
   }
 
@@ -287,6 +287,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       case 'backupLater': store.set({ backupDismissed: true }); break;
       case 'toggleAi': editSlot = null; store.set({ useRule: !st.useRule }); rebuildPlan(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
+      case 'opinions': opinions.open(); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
       case 'weatherGo': { const places = [st.weather.change.to]; editSlot = null; store.set({ places, weatherDismissed: true }); rebuildPlan(); break; }
       case 'weatherDismiss': store.set({ weatherDismissed: true }); break;
