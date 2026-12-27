@@ -30,9 +30,18 @@ export function mergeRecords(a, b) {
   for (const [date, d] of Object.entries(b.days)) days[date] = days[date] ? mergeDay(days[date], d) : d;
   const shared = { ...a.shared }; // 함께 쓰는 설정 { [이름]: { v, t } }
   for (const [k, c] of Object.entries(b.shared ?? {})) shared[k] = shared[k] ? later(shared[k], c, x => x.t) : c;
+  // 쿠폰(선물·신청·답) { [id]: 내용 } — 늦게 고친 쪽
+  const byId = kind => {
+    const out = { ...a[kind] };
+    for (const [id, x] of Object.entries(b[kind] ?? {})) out[id] = out[id] ? later(out[id], x, o => o.updatedAt ?? 0) : x;
+    return out;
+  };
   return {
     sessions: [...sessions.values()].sort((x, y) => x.date.localeCompare(y.date) || x.id.localeCompare(y.id)),
     days,
     shared,
+    gifts: byId('gifts'),
+    requests: byId('requests'),
+    answers: byId('answers'),
   };
 }

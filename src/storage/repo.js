@@ -53,6 +53,20 @@ const sharedCheck = k => (Object.hasOwn(SHARED, k) ? SHARED[k] : ICE_WEEK.test(k
 const sharedKeys = (...objs) => [...new Set(objs.flatMap(Object.keys))].filter(sharedCheck);
 const validShared = ([k, c]) => !!sharedCheck(k) && isObj(c) && Number.isFinite(c.t) && optional(c.v, sharedCheck(k));
 
+// 쿠폰 — 계획 2026-12-27-coupons-plan 1. id 는 서버 문서 이름과 화면 속성에 들어가므로 글자를 제한한다
+const isId = x => typeof x === 'string' && /^[A-Za-z0-9-]+$/.test(x);
+const isCost = (x, min = 1) => Number.isInteger(x) && x >= min;
+const couponDoc = d => isObj(d) && isId(d.id) && Number.isFinite(d.updatedAt);
+const COUPONS = {
+  gifts: d => couponDoc(d) && typeof d.name === 'string' && d.name.length > 0 && d.name.length <= 40
+    && isCost(d.cost) && d.cost <= 100000 && optional(d.off, v => typeof v === 'boolean'),
+  requests: d => couponDoc(d) && typeof d.gift === 'string' && typeof d.name === 'string' && isCost(d.cost)
+    && isDate(d.date) && optional(d.cancelled, v => typeof v === 'boolean'),
+  answers: d => couponDoc(d) && typeof d.ok === 'boolean' && isCost(d.cost, 0) && typeof d.name === 'string',
+};
+const validEntry = kind => ([id, d]) => COUPONS[kind](d) && d.id === id;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
 // 2026-12-27 전 번호(S-날짜-순서)는 두 기기에서 겹칠 수 있어 시작 시각을 붙여 읽는다. 같은 기록은 어디서 읽어도 같은 번호
 const withFullId = s => (s.startedAt && /^S-\d{4}-\d\d-\d\d-\d+$/.test(s.id) ? { ...s, id: `${s.id}-${s.startedAt.toString(36)}` } : s);
 
@@ -133,11 +147,41 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     return putSettings(next, at);
   }
 
+  const gifts = () => store.get('gifts', {});
+  const requests = () => store.get('requests', {});
+  const answers = () => store.get('answers', {});
+  function putCoupon(kind, doc) {
+    const all = store.get(kind, {});
+    const next = { ...doc, updatedAt: stamp(all[doc.id]?.updatedAt) };
+    if (!COUPONS[kind](next)) return { ok: false, error: 'invalid' };
+    return store.set(kind, { ...all, [next.id]: next }, { backup: true });
+  }
+  function saveGift({ id = newId(), name, cost, off }) {
+    return putCoupon('gifts', { ...gifts()[id], id, name: String(name ?? '').trim(), cost, ...(off == null ? {} : { off }) });
+  }
+  // 이름·점수는 신청할 때 베껴 둔다 (나중에 선물을 고쳐도 신청은 그대로)
+  function requestGift(giftId, date) {
+    const g = gifts()[giftId];
+    if (!g || g.off) return { ok: false, error: 'invalid' };
+    return putCoupon('requests', { id: newId(), gift: g.id, name: g.name, cost: g.cost, date });
+  }
+  function cancelRequest(id) {
+    const r = requests()[id];
+    if (!r || answers()[id]) return { ok: false, error: 'invalid' };
+    return putCoupon('requests', { ...r, cancelled: true });
+  }
+  function answerRequest(id, ok) {
+    const r = requests()[id];
+    if (!r || (r.cancelled && !answers()[id])) return { ok: false, error: 'invalid' };
+    return putCoupon('answers', { id, ok, cost: r.cost, name: r.name });
+  }
+
   // 서버와 맞추는 것 전부 (sync/sync.js). settingsOther = 이 판이 모르거나 못 쓰는 설정: 안 쓰고 그대로 돌려준다(두 기기가 끝없이 고쳐 쓰지 않게)
   function syncData() {
     const s = store.get('settings', {}), at = store.get('settingsAt', {});
     const shared = Object.fromEntries(sharedKeys(s, at).map(k => [k, { v: s[k] ?? null, t: at[k] ?? 0 }]));
-    return mergeRecords({ sessions: sessions(), days: days(), shared }, { sessions: [], days: {}, shared: store.get('settingsOther', {}) });
+    return mergeRecords({ sessions: sessions(), days: days(), shared, gifts: gifts(), requests: requests(), answers: answers() },
+      { sessions: [], days: {}, shared: store.get('settingsOther', {}) });
   }
 
   // 서버에서 받은 기록 합치기. 지우지 않고, 깨진 기록은 버린다
@@ -147,6 +191,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
       sessions: got.sessions.filter(s => validSession(s) && optional(s.updatedAt, Number.isFinite)),
       days: Object.fromEntries(Object.entries(got.days).filter(validDay)),
       shared: Object.fromEntries(Object.entries(got.shared).filter(([, c]) => isObj(c) && Number.isFinite(c.t))),
+      ...Object.fromEntries(Object.keys(COUPONS).map(k => [k, Object.fromEntries(Object.entries(got[k] ?? {}).filter(validEntry(k)))])),
     });
     next.sessions.sort(byTime);
     const differs = k => stableJson(cur[k]) !== stableJson(next[k]);
@@ -162,6 +207,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
         );
         return r.ok ? store.set('settingsOther', Object.fromEntries(all.filter(c => !validShared(c)))) : r;
       }],
+      ...Object.keys(COUPONS).map(k => [k, () => store.set(k, next[k], { backup: true })]),
     ];
     for (const [k, write] of steps) {
       if (!differs(k)) continue;
@@ -181,6 +227,9 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
       days: days(),
       settings: store.get('settings', {}),
       settingsAt: store.get('settingsAt', {}),
+      gifts: gifts(),
+      requests: requests(),
+      answers: answers(),
     };
   }
 
@@ -191,7 +240,8 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     if (!(obj.schemaVersion <= SCHEMA_VERSION)) return { ok: false, error: 'newerVersion' };
     if (!Array.isArray(obj.sessions) || !obj.sessions.every(validSession)
       || (obj.settings != null && !isObj(obj.settings))
-      || (obj.days != null && !(isObj(obj.days) && Object.entries(obj.days).every(validDay)))) {
+      || (obj.days != null && !(isObj(obj.days) && Object.entries(obj.days).every(validDay)))
+      || Object.keys(COUPONS).some(k => obj[k] != null && !(isObj(obj[k]) && Object.entries(obj[k]).every(validEntry(k))))) {
       return { ok: false, error: 'broken' };
     }
     obj = { ...obj, sessions: obj.sessions.map(withFullId) };
@@ -211,16 +261,19 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
         const b = isObj(obj.settings?.weeks) ? obj.settings.weeks[k] : null;
         return !b || ((w?.confirmedAt ?? '') >= (b.confirmedAt ?? '') && JSON.stringify(w) !== JSON.stringify(b));
       }).length
+      // 쿠폰: 백업에 없거나 지금 것이 더 새것
+      + Object.keys(COUPONS).reduce((n, k) => n + Object.values(store.get(k, {})).filter(d => !(d.updatedAt <= obj[k]?.[d.id]?.updatedAt)).length, 0)
       + iceWeeks(settings()).filter(w => typedIce(settings(), w) > (typedIce(obj.settings ?? {}, w) ?? 0)).length;
     if (lost && !force) return { ok: false, error: 'wouldLose', lost };
     // 하나라도 실패하면 반쪽만 바뀌지 않게 되돌린다
-    const before = Object.fromEntries(['days', 'days.bak', 'sessions.bak'].map(k => [k, store.get(k)]));
-    const rd = store.set('days', newDays, { backup: true });
-    if (!rd.ok) return rd;
-    const r = writeSessions([...obj.sessions].sort(byTime));
+    const maps = { days: newDays, ...Object.fromEntries(Object.keys(COUPONS).map(k => [k, obj[k] ?? {}])) };
+    const before = Object.fromEntries([...Object.keys(maps).flatMap(k => [k, `${k}.bak`]), 'sessions.bak'].map(k => [k, store.get(k)]));
+    let r = { ok: true };
+    for (const [k, v] of Object.entries(maps)) if (r.ok) r = store.set(k, v, { backup: true });
+    if (r.ok) r = writeSessions([...obj.sessions].sort(byTime));
     if (!r.ok) {
       // 방금 커진 .bak 을 먼저 비워야 원래 일지가 들어갈 자리가 반드시 생긴다(세션 원본은 안 바뀐 상태)
-      for (const k of ['days.bak', 'sessions.bak']) store.remove(k);
+      for (const k of Object.keys(before).filter(k => k.endsWith('.bak'))) store.remove(k);
       for (const [k, v] of Object.entries(before)) if (v == null) store.remove(k); else store.set(k, v);
       return r;
     }
@@ -238,7 +291,8 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
 
   const told = f => (...a) => { const r = f(...a); if (r.ok) onWrite(); return r; };
   return {
-    sessions, days, day, progress, stats, settings, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
+    sessions, days, day, progress, stats, settings, gifts, requests, answers, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
     saveSession: told(saveSession), saveDay: told(saveDay), stampDay: told(stampDay), saveSettings: told(saveSettings), importJson: told(importJson),
+    saveGift: told(saveGift), requestGift: told(requestGift), cancelRequest: told(cancelRequest), answerRequest: told(answerRequest),
   };
 }

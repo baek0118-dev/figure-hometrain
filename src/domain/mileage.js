@@ -1,5 +1,5 @@
 // 시간 마일리지 — 설계 2026-12-27-daily-log-design §5.1, 계획 docs/plans/2026-12-27-time-mileage-plan.md
-// 시간은 기록에서 다시 계산(저장 안 함). 쿠폰은 다음 단계: '쓸 수 있는 점수'만 줄이고 여기 숫자는 그대로 둔다.
+// 시간은 기록에서 다시 계산(저장 안 함). 쿠폰(coupons.js)은 '쓸 수 있는 점수'만 줄이고 여기 숫자는 그대로 둔다.
 import { addDays } from './dates.js';
 import { weekStartOf, iceWeeks } from './load.js';
 import { weekView } from './week.js';

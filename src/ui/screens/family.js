@@ -4,13 +4,18 @@ import { weekView } from '../../domain/week.js';
 import { addDays, weekday } from '../../domain/dates.js';
 import { SYNC_KO } from '../sync-text.js';
 import { esc, hm } from '../format.js';
+import { tapGuard } from '../tap-guard.js';
+import { wallet } from '../../domain/coupons.js';
 import { icon } from '../icons.js';
 
+const UNDO_MS = 7 * 86400000;
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const md = d => { const [, m, day] = d.split('-').map(Number); return `${m}월 ${day}일`; };
 
 export function mountFamily(el, { store, repo, today, journal, sync, openMenu }) {
   let back = 0; // 몇 주 전
+  let giftError = '';
+  const once = tapGuard();
   let drawn = null; // 그린 날 — 다음 날 다시 열면 새로 그림
 
   function row(d) {
@@ -23,6 +28,22 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
     const cls = 'w-full min-h-[64px] py-3 border-t border-line flex items-center gap-3 text-left';
     return d.future ? `<div class="${cls}">${body}</div>` : `<button data-action="journal" data-date="${d.date}" class="${cls}">${body}</button>`;
   }
+
+  // 아이가 바꾸고 싶다고 한 선물 — 없으면 칸을 숨긴다
+  function giftCard() {
+    const { pendingList: list, doneList } = wallet({ requests: repo.requests(), answers: repo.answers() });
+    const recent = doneList.filter(a => Date.now() - a.updatedAt < UNDO_MS); // 잘못 눌렀을 때 점수 돌려주기
+    if (!list.length && !recent.length) return '';
+    const btn = (id, ok, label) => `<button data-action="answer" data-id="${esc(id)}" data-ok="${ok}" class="h-12 px-4 rounded-xl text-base font-semibold whitespace-nowrap ${ok ? 'bg-accent text-white' : 'bg-surface2'}">${label}</button>`;
+    return `<section class="card rounded-3xl px-5 py-4"><div class="text-xl font-bold mb-1">선물 신청</div>${list.map(r => `<div class="py-3 border-t border-line flex items-center gap-2 flex-wrap">
+      <div class="flex-1 min-w-0 narrow:basis-full"><div class="text-lg font-semibold break-words">${esc(r.name)}</div><div class="text-base text-muted nums">${md(r.date)} · ${r.cost.toLocaleString('ko-KR')}점</div></div>
+      ${btn(r.id, true, '바꿔 줬어요')}${btn(r.id, false, '다음에')}</div>`).join('')}${recent.map(a => `<div class="py-3 border-t border-line flex items-center gap-2 flex-wrap">
+      <div class="flex-1 min-w-0"><div class="text-lg font-semibold break-words">${esc(a.name)}</div><div class="text-base text-muted nums">바꿔 줬어요 · ${a.cost.toLocaleString('ko-KR')}점</div></div>
+      ${btn(a.id, false, '되돌리기')}</div>`).join('')}
+      ${giftError ? `<div class="text-base font-semibold text-[color:var(--prep)]">${giftError}</div>` : ''}</section>`;
+  }
+  const unsent = () => sync?.status().coupons === 'pending'
+    && [repo.gifts(), repo.requests(), repo.answers()].some(m => Object.keys(m).length);
 
   function render() {
     const t = drawn = today();
@@ -41,6 +62,8 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
           <div><div class="text-base font-semibold text-muted">모두 합쳐서</div><div class="text-[40px] leading-tight font-bold tracking-tight nums">${hm(w.totalMin)}</div></div>
           <div class="flex gap-4 pt-3 border-t border-line">${stat(w.iceMin, '빙상')}${stat(w.groundMin, '지상 운동')}</div>
         </section>
+        ${giftCard()}
+        <div data-ref="unsent" class="text-base font-semibold text-[color:var(--prep)]" ${unsent() ? '' : 'hidden'}>아직 서버에 못 올렸어요</div>
         <section class="card rounded-3xl px-5 py-3 [&>*:first-child]:border-t-0">${w.days.map(row).join('')}</section>
         <div class="flex gap-3">${link('stats', 'chart', '달력')}${link('menu', 'play', '훈련 메뉴')}</div>
         <div class="flex items-center gap-3"><div data-ref="sync" class="flex-1 min-w-0 text-base text-muted">${esc(SYNC_KO(sync?.status()))}</div>
@@ -58,6 +81,13 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
       case 'stats': case 'settings': store.set({ screen: b.dataset.action }); break;
       case 'menu': openMenu(); break;
       case 'sync': sync.run(); break;
+      case 'answer': {
+        if (!once()) break;
+        const r = repo.answerRequest(b.dataset.id, b.dataset.ok === 'true');
+        giftError = r.ok || r.error === 'invalid' ? '' : '저장 공간이 부족해서 저장하지 못했어요';
+        render();
+        break;
+      }
       default: break;
     }
   });
@@ -67,6 +97,8 @@ export function mountFamily(el, { store, repo, today, journal, sync, openMenu })
     if (prev.screen !== 'family' || st.recordsTick !== prev.recordsTick || drawn !== today()) { render(); return; }
     const line = el.querySelector('[data-ref="sync"]'); // 상태 한 줄만 바꿔 스크롤을 지킨다
     if (line) line.textContent = SYNC_KO(sync?.status());
+    const note = el.querySelector('[data-ref="unsent"]');
+    if (note) note.hidden = !unsent();
   });
   return { render };
 }

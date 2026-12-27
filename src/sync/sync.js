@@ -2,7 +2,7 @@
 // 기기 기록이 원본이라 실패해도 잃는 것이 없다. 다음 번에 다시 맞춘다.
 import { stableJson } from '../domain/merge.js';
 
-const STATE = 'sync.state'; // { at: 다음 받기 기준, docs: { [문서]: [rev, 내용 지문] } }
+const STATE = 'sync.state'; // { v, at: 다음 받기 기준, docs: { [문서]: [rev, 내용 지문] } }
 const CHUNK = 200;
 const TRIES = 3;
 const FULL_REST_MS = 30 * 60000; // 저장 공간이 부족하면 매번 전부 다시 받으므로 저절로는 이만큼 쉼
@@ -26,8 +26,16 @@ function toDocs({ sessions, days, shared }) {
   return out.map(([id, v]) => ({ id, json: stableJson(v) }));
 }
 
+// 쿠폰 문서는 따로: 새 서버 규칙을 게시하기 전엔 거절되므로 기존 기록과 섞지 않는다. g_·a_ 는 관리자만 쓸 수 있다
+const KINDS = [['g_', 'gifts'], ['r_', 'requests'], ['a_', 'answers']];
+const couponDocs = (data, admin) => KINDS.filter(([p]) => admin || p === 'r_')
+  .flatMap(([p, k]) => Object.values(data[k]).map(v => ({ id: p + v.id, json: stableJson(v) })));
+
+// 아는 문서 종류. 종류가 늘면 한 번 전부 다시 받는다 — 옛 판이 모르고 버린 문서를 '받았음'으로 적어 두었기 때문
+const KNOWN = ['s_', 'd_', 'settings', ...KINDS.map(([p]) => p)].join();
+
 function fromDocs(docs) {
-  const got = { sessions: [], days: {}, shared: {} };
+  const got = { sessions: [], days: {}, shared: {}, gifts: {}, requests: {}, answers: {} };
   for (const { id, json } of docs) {
     let v;
     try { v = JSON.parse(json); } catch { continue; }
@@ -35,12 +43,14 @@ function fromDocs(docs) {
     if (id === 'settings') got.shared = v;
     else if (id === `s_${v.id}`) got.sessions.push(v);
     else if (id === `d_${v.date}`) got.days[v.date] = v;
+    else for (const [p, k] of KINDS) if (id === p + v.id) got[k][v.id] = v;
   }
   return got;
 }
 
 // onChange({ changed: 기록이 바뀜, state, role }) — 상태가 바뀔 때마다
 export function createSync({ repo, local, cloud, now = () => Date.now(), onChange = () => {} }) {
+  let coupons = null; // 'ok' | 'pending'(서버가 쿠폰 문서를 아직 안 받음)
   let state = 'off', okAt = null, fullAt = null, running = null, again = false, roleChecked = null;
 
   const tell = (next, changed = false) => { state = next; onChange({ changed, state, role: cloud.account()?.role ?? null }); };
@@ -51,22 +61,38 @@ export function createSync({ repo, local, cloud, now = () => Date.now(), onChang
     // 기다리는 사이 로그아웃·초기화·백업 불러오기 → 여기서 멈춤(백업은 저장 알림이 곧 다시 부른다)
     const gone = () => !cloud.signedIn() || cloud.account()?.uid !== who || repo.imports() !== imports;
     const stopped = () => (cloud.signedIn() ? 'syncing' : 'off');
-    const old = (!full && local.get(STATE)) || { at: null, docs: {} };
+    const kept = full ? null : local.get(STATE);
+    const old = kept?.v === KNOWN ? kept : { at: null, docs: {} };
     const got = await cloud.pull(old.at);
     if (gone()) return stopped();
     const r = repo.mergeIn(fromDocs(got.docs.filter(d => old.docs[d.id]?.[0] !== d.rev)));
     if (r.changed) tell('syncing', true);
     if (!r.ok) return 'full';
-    const st = { at: got.at, docs: { ...old.docs } };
+    const st = { v: KNOWN, at: got.at, docs: { ...old.docs } };
     for (const d of got.docs) st.docs[d.id] = [d.rev, print(d.json)];
     if (!local.set(STATE, st).ok) return 'full';
-    const mine = toDocs(repo.syncData()).filter(d => st.docs[d.id]?.[1] !== print(d.json));
-    for (let i = 0; i < mine.length; i += CHUNK) {
-      const part = mine.slice(i, i + CHUNK);
-      const revs = await cloud.push(part.map(d => ({ ...d, rev: st.docs[d.id]?.[0] ?? null })));
-      if (gone()) return stopped();
-      part.forEach((d, k) => { st.docs[d.id] = [revs[k], print(d.json)]; });
-      if (!local.set(STATE, st).ok) return 'full';
+    // 달라진 것만 올림. 중간에 멈춰야 하면 그 상태를 돌려준다
+    const send = async docs => {
+      const mine = docs.filter(d => st.docs[d.id]?.[1] !== print(d.json));
+      for (let i = 0; i < mine.length; i += CHUNK) {
+        const part = mine.slice(i, i + CHUNK);
+        const revs = await cloud.push(part.map(d => ({ ...d, rev: st.docs[d.id]?.[0] ?? null })));
+        if (gone()) return stopped();
+        part.forEach((d, k) => { st.docs[d.id] = [revs[k], print(d.json)]; });
+        if (!local.set(STATE, st).ok) return 'full';
+      }
+      return null;
+    };
+    const data = repo.syncData();
+    let end = await send(toDocs(data));
+    if (end) return end;
+    try {
+      end = await send(couponDocs(data, cloud.account()?.role === 'admin'));
+      if (end) return end;
+      coupons = 'ok';
+    } catch (e) {
+      if (e.code !== 'denied') throw e;
+      coupons = 'pending';
     }
     if (roleChecked !== who || !cloud.account().role) { await cloud.checkRole(); roleChecked = who; }
     return 'ok';
@@ -103,7 +129,7 @@ export function createSync({ repo, local, cloud, now = () => Date.now(), onChang
   // 저절로 부르는 것(열 때·저장 뒤·1분마다)
   const auto = () => (fullAt != null && now() - fullAt < FULL_REST_MS ? Promise.resolve() : run());
 
-  function signOut() { cloud.signOut(); local.remove(STATE); tell('off'); }
+  function signOut() { cloud.signOut(); local.remove(STATE); coupons = null; tell('off'); }
 
-  return { run, auto, signOut, status: () => ({ state, okAt }) };
+  return { run, auto, signOut, status: () => ({ state, okAt, coupons }) };
 }

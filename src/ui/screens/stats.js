@@ -9,7 +9,7 @@ import { icon, catDot } from '../icons.js';
 const ELEMENTS_KO = { jump: '왈츠 · 살코 · 토룹', spin: '업라이트 스핀', balance: '쓰리턴 · 에지', flex: '스파이럴 · 스플릿' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
-export function mountStats(el, { store, repo, today, journal, home = () => 'menu' }) {
+export function mountStats(el, { store, repo, today, journal, coupons, home = () => 'menu' }) {
   let ym = null; // [year, month]
   let stamped = false; // 방금 도장 받음(축하 한 줄)
 
@@ -53,6 +53,7 @@ export function mountStats(el, { store, repo, today, journal, home = () => 'menu
           </div>
           <div class="mt-3 h-14 flex items-end gap-1" aria-label="최근 12주 훈련 시간">${weekBars}</div>
           <div class="mt-1 flex text-xs font-medium text-muted"><span class="flex-1">11주 전</span><span>이번 주</span></div>
+          ${home() !== 'family' ? '<button data-action="coupons" class="mt-3 w-full h-12 rounded-xl bg-surface2 text-lg font-semibold">마일리지 선물</button>' : ''}
         </div>`;
     const pending = repo.sessions().some(x => x.date === t && !x.stamp) || !repo.day(t);
     const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>`
@@ -95,6 +96,7 @@ export function mountStats(el, { store, repo, today, journal, home = () => 'menu
     if (!b) return;
     const [y, m] = ym;
     if (b.dataset.action === 'back') store.set({ screen: home() });
+    if (b.dataset.action === 'coupons') coupons.open();
     if (b.dataset.action === 'journal') { const { date } = b.dataset; journal.open(date, r => { stamped = r.stamped && date === today(); render(); }); }
     if (b.dataset.action === 'prev') { ym = m === 1 ? [y - 1, 12] : [y, m - 1]; render(); }
     if (b.dataset.action === 'next') { ym = m === 12 ? [y + 1, 1] : [y, m + 1]; render(); }

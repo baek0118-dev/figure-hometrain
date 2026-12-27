@@ -33,6 +33,44 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
   const BY_KO = { ai: 'AI', rule: '자동', parent: '직접' };
   const ex4video = EXERCISES.filter(e => CATEGORIES.includes(e.category));
 
+  // 선물 정하기(관리자만) — 계획 2026-12-27-coupons-plan 4
+  let giftDrawn = '';
+  function giftCard() {
+    const admin = !!sync && cloud.account()?.role === 'admin';
+    const field = (name, value, label, cls) => `<input data-field="${name}" ${name === 'cost' ? 'type="number" inputmode="numeric" min="1" max="100000"' : 'maxlength="40"'} value="${esc(value)}" placeholder="${label}" aria-label="${label}" class="h-12 px-3 rounded-xl bg-surface2 text-lg min-w-0 ${cls}">`;
+    const btn = (action, label, id = '', main = false) => `<button data-action="${action}" data-id="${esc(id)}" class="h-12 px-4 rounded-xl text-base font-semibold whitespace-nowrap ${main ? 'bg-accent text-white' : 'bg-surface2'}">${label}</button>`;
+    const row = (id, inner) => `<div data-gift="${esc(id)}" class="flex gap-2 items-center flex-wrap">${inner}</div>`;
+    const unsent = sync?.status().coupons === 'pending'
+      && [repo.gifts(), repo.requests(), repo.answers()].some(m => Object.keys(m).length);
+    const body = !admin ? '<div class="text-lg text-muted">가족 연결을 하면 쓸 수 있어요</div>'
+      : Object.values(repo.gifts()).sort((a, b) => a.id.localeCompare(b.id)).map(g => row(g.id, `${field('name', g.name, '선물 이름', 'flex-1 basis-40')}${field('cost', g.cost, '점수', 'w-28')}
+          ${btn('giftSave', '저장', g.id)}${btn('giftOff', g.off ? '다시 보이기' : '숨기기', g.id)}${g.off ? '<span class="text-base text-muted">숨김</span>' : ''}`)).join('')
+        + row('', `${field('name', '', '새 선물 이름', 'flex-1 basis-40')}${field('cost', '', '점수', 'w-28')}${btn('giftSave', '더하기', '', true)}`)
+        + '<div class="text-base text-muted">운동 1분이 1점이에요(지상 운동은 하루 60점까지).</div>'
+        + '<div data-ref="giftMsg" class="text-base font-semibold text-[color:var(--prep)]" role="status"></div>';
+    giftDrawn = card('Gifts', '선물', `${unsent ? '<div class="text-base font-semibold text-[color:var(--prep)]">아직 서버에 못 올렸어요</div>' : ''}${body}`);
+    return `<div data-ref="gifts">${giftDrawn}</div>`;
+  }
+  // 맞춘 뒤 달라졌을 때만 다시 그림. 적는 중이면 그대로 둔다
+  function refreshGifts() {
+    const box = el.querySelector('[data-ref="gifts"]');
+    if (!box || box.contains(document.activeElement)) return;
+    const was = giftDrawn, next = giftCard();
+    if (giftDrawn !== was) putGifts(next);
+  }
+  // 선물 칸만 다시 그리고, 다른 줄에 적던 글은 그대로 둔다. done = 방금 저장한 줄
+  function putGifts(html, { done = null, note = '' } = {}) {
+    const typed = [...el.querySelectorAll('[data-gift] input')].filter(i => i.value !== i.defaultValue)
+      .map(i => [i.closest('[data-gift]').dataset.gift, i.dataset.field, i.value]).filter(([id]) => id !== done);
+    el.querySelector('[data-ref="gifts"]').outerHTML = html;
+    for (const [id, field, value] of typed) {
+      const i = el.querySelector(`[data-gift="${id}"] [data-field="${field}"]`);
+      if (i) i.value = value;
+    }
+    const line = el.querySelector('[data-ref="giftMsg"]'); // 로그아웃하면 칸이 없다
+    if (line) line.textContent = note;
+  }
+
   async function refreshClips() {
     try {
       const m = await media();
@@ -144,6 +182,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       <div class="scroll-y flex-1 min-h-0 p-6 pt-2 portrait:p-3 grid grid-cols-2 portrait:grid-cols-1 gap-4 content-start">
         <div class="flex flex-col gap-4">
           ${syncCard()}
+          ${giftCard()}
           ${card('Sound', '소리', `
             <div class="flex items-center gap-4"><div class="text-xl font-bold w-20">볼륨</div>
               <input data-action="volume" type="range" min="0" max="100" value="${vol}" class="flex-1 h-10"><div class="text-xl nums w-12">${vol}</div></div>
@@ -216,6 +255,19 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     switch (b.dataset.action) {
       case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: home() }); break;
       case 'syncNow': sync.run(); break;
+      case 'giftSave': {
+        const field = name => b.closest('[data-gift]').querySelector(`[data-field="${name}"]`).value;
+        const r = repo.saveGift({ id: b.dataset.id || undefined, name: field('name'), cost: Number(field('cost')) });
+        if (r.ok) putGifts(giftCard(), { done: b.dataset.id, note: '선물을 저장했어요' });
+        else el.querySelector('[data-ref="giftMsg"]').textContent = r.error === 'invalid' ? '이름(40자까지)과 점수(1~100000)를 확인해 주세요' : '저장 공간이 부족해서 저장하지 못했어요';
+        break;
+      }
+      case 'giftOff': {
+        const g = repo.gifts()[b.dataset.id];
+        const r = g ? repo.saveGift({ ...g, off: !g.off }) : { ok: true };
+        putGifts(giftCard(), { note: r.ok ? '' : '저장 공간이 부족해서 저장하지 못했어요' });
+        break;
+      }
       case 'logout': sync.signOut(); flash('로그아웃했어요. 이 기기의 기록은 그대로예요'); break;
       case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt' || b.dataset.key === 'gymJump') planDirty = true; render(); break;
       case 'ice': {
@@ -235,7 +287,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
         sync?.signOut(); // 먼저: 아니면 서버 기록이 바로 되살아난다
-        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther']) local.remove(k);
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak']) local.remove(k);
         confirmReset = false; flash(sync ? '이 기기에서 전부 지웠어요. 서버 기록은 남아 있어요' : '전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();
@@ -329,6 +381,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
     if (prev.screen !== 'settings') { pendingImport = null; render(); refreshClips(); return; }
     const line = st.syncTick !== prev.syncTick && el.querySelector('[data-ref="sync"]'); // 적던 글자를 지키려고 한 줄만
     if (line) line.textContent = SYNC_KO(sync.status());
+    if (st.syncTick !== prev.syncTick || st.recordsTick !== prev.recordsTick) refreshGifts();
     if (st.recordsTick !== prev.recordsTick) { // 다른 기기에서 바뀐 동네·켜고 끄기를 그 자리에서만 고침 (옛 값을 보고 누르지 않게)
       const s = repo.settings();
       const area = el.querySelector('[data-action="area"]');
