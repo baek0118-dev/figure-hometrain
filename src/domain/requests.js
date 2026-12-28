@@ -22,12 +22,30 @@ export function designText({ round, pick, view, pins = [], say = '' }) {
   return lines.join('\n').slice(0, REQUEST_MAX);
 }
 
+// 결정 카드 한 장 → 의견 한 건. 첫 줄을 readDecisions 가 다시 읽으니 두 곳을 함께 고친다. docs/specs/2026-12-28-design-cards-design.md
+export function decisionText({ card, choice, whys = [], say = '' }) {
+  const lines = [`결정 카드 [${card.id}] ${card.q} → ${choice.k} ${choice.name}`];
+  if (whys.length) lines.push(`이유: ${whys.join(', ')}`);
+  if (say.trim()) lines.push(`한마디: ${say.trim()}`);
+  return lines.join('\n').slice(0, REQUEST_MAX);
+}
+// 최신 먼저인 의견 목록에서 카드마다 마지막으로 정한 답 { 카드번호: 보기 글자 }. 아이와 어른은 따로 센다.
+export function readDecisions(opinions, by) {
+  const out = {};
+  for (const q of opinions) {
+    const m = q.kind === 'design' && q.by === by && q.text.split('\n')[0].match(/^결정 카드 \[(\w+)\] .* → (\S) /);
+    if (m) out[m[1]] ??= m[2];
+  }
+  return out;
+}
+
 export function requestsText(list, { today, version }) {
   const parts = [`[피겨 홈트 앱 의견] ${today} · 앱 판 ${version}`];
   for (const [kind, title] of Object.entries(REQUEST_KINDS)) {
     const items = list.filter(q => q.kind === kind);
     if (!items.length) continue;
-    parts.push('', `■ ${title} (${items.length})`,
+    const again = items.some((q, i) => /^결정 카드 \[\w+\]/.test(q.text) && items.slice(0, i).some(p => p.by === q.by && p.text.split(']')[0] === q.text.split(']')[0]));
+    parts.push('', `■ ${title} (${items.length})${again ? ' — 같은 카드가 여러 번이면 위쪽이 최신' : ''}`,
       ...items.map((q, i) => `${i + 1}. (${md(q.at)} · ${q.by === 'kid' ? '아이' : '어른'}) ${q.text.replaceAll('\n', '\n   ')}`));
   }
   return parts.join('\n');
