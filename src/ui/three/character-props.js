@@ -5,6 +5,18 @@ import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
 
 const FLOOR_SIZE = 32; // 마루 원판 지름
 
+// 주먹에 쥔 손잡이: 손가락 뿌리 안쪽(손바닥 쪽)에 놓고 엄지 쪽으로 세움. 돌려주는 값 = 줄이 나오는 끝
+// 손의 처음 방향(character.js 의 몸 뼈대에서 잰 값, 오른손은 x 만 반대)
+const BACK = [0.7251, 0.6886, -0.0007], THUMB = [0.1391, -0.1476, -0.9792].map(v => -v), UP = new THREE.Vector3(0, 1, 0);
+function hold(root, n, grip) {
+  const s = n === 'L' ? 1 : -1, hand = root.getObjectByName('hand' + n), q = hand.getWorldQuaternion(new THREE.Quaternion());
+  const dir = v => new THREE.Vector3(v[0] * s, v[1], v[2]).applyQuaternion(q), p = hand.getWorldPosition(new THREE.Vector3());
+  const knuckle = root.getObjectByName('fing' + n).getWorldPosition(new THREE.Vector3()), axis = dir(THUMB);
+  p.lerp(knuckle, 1.05).addScaledVector(dir(BACK), -0.017);
+  grip.position.copy(p).addScaledVector(axis, 0.012); grip.quaternion.setFromUnitVectors(UP, axis);
+  return p.addScaledVector(axis, 0.06).toArray();
+}
+
 export function createProps(scene, floor) {
   const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; return o; };
@@ -35,7 +47,7 @@ export function createProps(scene, floor) {
       return g;
     },
     rope() {
-      const g = new THREE.Group(), line = mesh(new THREE.BufferGeometry(), mat(0xe0566f, 0.5)), grip = () => { const m = mesh(new THREE.CapsuleGeometry(0.011, 0.075, 6, 14), mat(0x39406b, 0.5)); m.rotation.z = Math.PI / 2; return m; };
+      const g = new THREE.Group(), line = mesh(new THREE.BufferGeometry(), mat(0xe0566f, 0.5)), grip = () => { const m = mesh(new THREE.CapsuleGeometry(0.011, 0.075, 6, 14), mat(0x39406b, 0.5)); return m; };
       line.name = 'line'; line.frustumCulled = false; g.add(line, grip(), grip());
       return g;
     },
@@ -73,8 +85,7 @@ export function createProps(scene, floor) {
       p.needsUpdate = true; made.tramp.getObjectByName('bed').geometry.computeVertexNormals();
     }
     if (cur.rope) {
-      const r = at('handR'), l = at('handL'), [line, a, b] = made.rope.children, out = 0.055;
-      r[0] -= out; l[0] += out; a.position.set(...r); b.position.set(...l); r[0] -= 0.045; l[0] += 0.045;
+      const [line, a, b] = made.rope.children, r = hold(root, 'R', a), l = hold(root, 'L', b);
       const pts = ropePoints(r, l, ropeAngle(cur.rope, sec)).map(p => new THREE.Vector3(...p));
       line.geometry.dispose(); line.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.006, 8);
     }
