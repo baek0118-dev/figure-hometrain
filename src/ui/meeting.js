@@ -1,6 +1,6 @@
 // 디자인 회의 웹: 모든 층의 결정을 한자리에서 끝내고 글 하나로 보낸다. 답은 이 기기에만 저장한다.
-import { CARDS, LEVELS, OTHER, WHYS } from '../data/decisions.js';
-import { FEATURES, FEATURE_MAX, SAY_EXAMPLES, SCENES, SCENE_OF } from '../data/meeting.js';
+import { CARDS, DAY, LEVELS, MOCK_CSS, OTHER, WHYS } from '../data/decisions.js';
+import { FEATURES, FEATURE_MAX, SAY_EXAMPLES, SCENES, sceneOf } from '../data/meeting.js';
 import { cleanAnswers, leftCards, meetingText, WHO } from '../domain/meeting.js';
 import { esc } from './format.js';
 import { icon } from './icons.js';
@@ -36,7 +36,7 @@ function cardPanel(c) {
     <div class="opts" role="group" aria-label="보기">${c.options.map(o => `
       <button type="button" class="opt" data-act="pick" data-v="${o.k}" aria-pressed="${pick === o.k}"><span class="k">${o.k}</span>
         <span class="grow"><b>${o.name}</b>${o.now ? '<em>지금 앱</em>' : ''}<span>${o.change}</span>
-        ${pick === o.k ? `<span class="gb"><i>좋은 점</i>${o.good}</span><span class="gb"><i>아쉬운 점</i>${o.but}</span>` : ''}</span></button>`).join('')}
+        ${pick === o.k ? `<span class="gb"><i>좋은 점</i>${o.good}</span><span class="gb"><i>아쉬운 점</i>${o.but}</span>` : ''}</span><span class="mk" aria-hidden="true">${o.art}</span></button>`).join('')}
       <div class="others">${OTHER.map(o => `<button type="button" class="soft" data-act="pick" data-v="${o.k}" aria-pressed="${pick === o.k}">${o.name}</button>`).join('')}</div></div>
     ${pick && pick !== '?' ? `${pick === '+' ? '' : `<div class="whys" role="group" aria-label="고른 이유"><b>왜 골랐어요?</b>${WHYS.map(w => `<button type="button" class="chipb" data-act="why" data-v="${w}" aria-pressed="${whys.includes(w)}">${w}</button>`).join('')}</div>`}
     ${sayBox(c.id, pick === '+' ? '어떤 모습이면 좋겠어요?' : '바꾸고 싶은 점이 있어요?', SAY_EXAMPLES[c.level])}` : ''}`;
@@ -82,7 +82,7 @@ const drawPreview = () => {
   $('#screen').innerHTML = previewHtml(pv, a);
   $('#screen .body').scrollTop = s;
   $('#scenes').innerHTML = Object.entries(SCENES).map(([id, n]) => `<button type="button" data-act="scene" data-v="${id}" aria-pressed="${pv.scene === id}">${n}</button>`).join('')
-    + (a.picks.light === 'A' || a.picks.light === 'B' ? '' : `<button type="button" class="night" data-act="night" aria-pressed="${pv.night}">${pv.night ? '낮으로 보기' : '밤으로 보기'}</button>`);
+    + ('ABDE'.includes(a.picks.light || '-') ? '' : `<button type="button" class="night" data-act="night" aria-pressed="${pv.night}">${pv.night ? '낮으로 보기' : '밤으로 보기'}</button>`);
 };
 
 function draw(moved) {
@@ -108,7 +108,7 @@ function draw(moved) {
 function go(id) {
   if (!STEPS.includes(id)) return;
   stopMic(); step = id; msg = ''; asking = false; pv.run = false; pv.idx = 0; pv.all = false;
-  goScene(pv, SCENE_OF[id] ?? (id === 'done' ? 'home' : 'today'));
+  goScene(pv, sceneOf(id, a.picks[id]) ?? (id === 'done' ? 'home' : 'today'));
   save(); draw(true);
 }
 
@@ -149,7 +149,7 @@ const ACT = {
   out() { stopMic(); by = ''; msg = ''; draw(); $('#app h1').focus(); },
   tab(v) { const cs = CARDS.filter(c => c.level === v); go(cs.length ? (cs.find(c => !a.picks[c.id]) ?? cs[0]).id : v); },
   go,
-  pick(v) { if (a.picks[step] === v) delete a.picks[step]; else a.picks[step] = v; if (rec) stopMic(); goScene(pv, SCENE_OF[step]); pv.run = false; pv.all = false; msg = ''; save(); draw(); },
+  pick(v) { if (a.picks[step] === v) delete a.picks[step]; else a.picks[step] = v; if (rec) stopMic(); goScene(pv, sceneOf(step, a.picks[step])); pv.run = false; pv.all = false; msg = ''; save(); draw(); },
   why(v) { const w = a.whys[step] ?? []; a.whys[step] = w.includes(v) ? w.filter(x => x !== v) : [...w, v]; save(); draw(); },
   feat(v) {
     msg = '';
@@ -165,6 +165,7 @@ const ACT = {
   reset() { a = cleanAnswers({}); pv = newPreview(); go(STEPS[0]); },
 };
 const PV = {
+  star(id) { pv.stars = pv.stars.includes(id) ? pv.stars.filter(x => x !== id) : [...pv.stars, id]; },
   go() { advance(pv, a); }, home() { goScene(pv, 'home'); }, all() { pv.all = true; }, hard() { pv.run = false; goScene(pv, 'hard'); }, back() { goScene(pv, 'play'); pv.run = true; },
   up(id) { moveUp(pv, id); }, first(c) { pv.first = c; },
 };
@@ -186,10 +187,12 @@ setInterval(() => {
   if (!total || (pv.scene === 'next' && a.picks.next === 'C')) return;
   pv.left -= 1;
   if (pv.left <= 0) { if (pv.run) { advance(pv, a); drawPreview(); return; } pv.left = total; }
+  if (pv.left === 5 && a.picks.next === 'E') drawPreview();
   $('.pv').style.setProperty('--p', pv.left / total);
   const t = $('[data-t]'), n = $('[data-n]');
   if (t) t.textContent = `0:${String(pv.left).padStart(2, '0')}`;
   if (n) n.textContent = pv.left;
 }, 1000);
 document.addEventListener('visibilitychange', () => { if (document.hidden && rec) { stopMic(); draw(); } });
+document.head.append(Object.assign(document.createElement('style'), { textContent: `${MOCK_CSS}.opt .mk{${DAY};--rest:#00a77d}` }));
 draw();

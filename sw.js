@@ -1,6 +1,6 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-10a45babebe3';
+const VERSION = 'v-f148bc8dedb6';
 const FILES = [
   "./",
   "index.html",
@@ -26,6 +26,7 @@ const FILES = [
   "designs/r1/F_play.jpg",
   "designs/r1/F_today.jpg",
   "vendor/anthropic-sdk-0.133.0.js",
+  "vendor/fonts/NotoSerifKR-meeting.woff2",
   "vendor/fonts/PretendardVariable-ksx-1.3.9.woff2",
   "vendor/tailwind-3.4.17.js",
   "vendor/three/addons/effects/OutlineEffect.js",
@@ -68,8 +69,8 @@ const FILES = [
   "src/data/character/ropeAlt.json",
   "src/data/character/ropeBoth.json",
   "src/data/character/salchowEntry.json",
-  "src/data/character/seatSpin.json",
   "src/data/character/seatedFold.json",
+  "src/data/character/seatSpin.json",
   "src/data/character/shoulderStretch.json",
   "src/data/character/sideBend.json",
   "src/data/character/sidePlank.json",

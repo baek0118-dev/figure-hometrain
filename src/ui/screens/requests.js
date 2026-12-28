@@ -125,7 +125,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
         <span class="text-base text-muted">${lv + 1}. ${LEVELS[lv].name}, 카드 ${mine.indexOf(c) + 1} / ${mine.length}</span></div>
       <div><h3 class="text-[26px] narrow:text-2xl short:text-xl font-bold leading-snug" style="word-break:keep-all">${c.q}</h3>
         <p class="mt-1 text-lg short:text-base leading-relaxed text-muted" style="word-break:keep-all">${c.when}</p></div>
-      <div class="grid grid-cols-3 narrow:grid-cols-1 gap-2">${c.options.map(opt).join('')}</div>
+      <div class="grid grid-cols-2 narrow:grid-cols-1 gap-2">${c.options.map(opt).join('')}</div>
       ${o ? `<div data-ref="picked" class="flex narrow:flex-col gap-4 items-center narrow:items-stretch p-4 rounded-2xl border border-line">
         <div class="w-1/2 narrow:w-full shrink-0">${art(o)}</div>
         <div class="flex-1 min-w-0 flex flex-col gap-3">${fact('이걸 고르면', o.change)}${fact('좋은 점', o.good)}${fact('아쉬운 점', o.but)}</div></div>

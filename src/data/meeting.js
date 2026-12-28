@@ -3,9 +3,13 @@ export const SCENES = { home: '첫 화면', today: '오늘 운동', play: '운�
 
 // 카드(또는 새 기능)를 열면 미리보기에 뜨는 장면
 export const SCENE_OF = {
-  light: 'today', color: 'today', busy: 'today', friend: 'today', home: 'home', menu: 'home', list: 'today', order: 'today', button: 'today',
+  look: 'today', light: 'today', color: 'today', busy: 'today', friend: 'today', home: 'home', menu: 'home', list: 'today', order: 'today', button: 'today',
   big: 'play', tone: 'play', time: 'play', next: 'next', hard: 'hard', rest: 'rest', finish: 'finish',
 };
+
+// 고른 보기의 차이가 보이는 장면이 카드 기본 장면과 다를 때
+const SCENE_BY = { light: { D: 'play' }, friend: { C: 'play', D: 'rest', E: 'play' }, next: { E: 'play' } };
+export const sceneOf = (id, k) => SCENE_BY[id]?.[k] ?? SCENE_OF[id];
 
 export const FEATURE_MAX = 3;
 // 지금 앱에 없는 것만 둔다. 앱에 만들어지면 여기서 뺀다.
