@@ -5,10 +5,13 @@ import { CUES } from './cues.js';
 
 const QUIET_FACTOR = 0.6;   // 야간 저소음 (아파트)
 const MASTER = 0.9;
+const MUSIC = 0.5;           // 음악은 신호음보다 작게
+const MUSIC_DUCK = 0.12;     // 신호음이 울리는 동안
 
 export function createAudio({ win = globalThis } = {}) {
   let ctx = null;
   let master = null;
+  let music = null;
   let volume = 0.8;
   let quiet = false;
   const log = [];            // 디버그·검증용: 재생한 소리 이름
@@ -61,14 +64,28 @@ export function createAudio({ win = globalThis } = {}) {
       osc.start(t0 + nt.at);
       osc.stop(t0 + nt.at + nt.dur + 0.02);
     }
+    if (music) {
+      const end = t0 + Math.max(...notes.map(nt => nt.at + nt.dur));
+      music.gain.cancelScheduledValues(t0);
+      music.gain.setTargetAtTime(MUSIC_DUCK, t0, 0.03);
+      music.gain.setTargetAtTime(MUSIC, end + 0.1, 0.2);
+    }
     log.push(name);
     if (log.length > 200) log.shift();
     return notes.length;
+  }
+
+  // 음악 <audio> 를 신호음과 같은 볼륨·저소음 길로. 한 요소는 한 번만 이을 수 있다
+  function attach(el) {
+    if (!ctx || music) return;
+    music = ctx.createGain();
+    music.gain.value = MUSIC;
+    ctx.createMediaElementSource(el).connect(music).connect(master);
   }
 
   function setVolume(v) { volume = Math.max(0, Math.min(1, v)); applyGain(); }
   function setQuiet(q) { quiet = !!q; applyGain(); }
   const gain = () => (master ? master.gain.value : null);
 
-  return { unlock, state, needsUnlock, play, setVolume, setQuiet, gain, log };
+  return { unlock, state, needsUnlock, play, attach, setVolume, setQuiet, gain, log };
 }

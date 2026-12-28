@@ -9,65 +9,63 @@ import { STICKMAN_CSS } from '../components/stickman.js';
 import { createFigure } from '../components/figure.js';
 import { openVideo } from '../components/videobox.js';
 import { UI, motionFactor, repDisplay, checkpointAt, showVideoButton } from '../uiconfig.js';
-import { esc, CAT_EN } from '../format.js';
+import { storyFor } from '../../data/stories.js';
+import { esc } from '../format.js';
 import { icon } from '../icons.js';
 
 const PHASE = {
-  prep: { label: '준비', color: 'var(--prep)', on: 'var(--on-prep)' },
-  work: { label: '운동 중', color: 'var(--work)', on: 'var(--on-phase)' },
-  rest: { label: '휴식', color: 'var(--rest)', on: 'var(--on-phase)' },
-  switch: { label: '반대쪽', color: 'var(--switch)', on: 'var(--on-phase)' },
+  prep: { label: '준비해요', color: 'var(--prep)', on: 'var(--on-prep)' },
+  work: { label: '같이 해요', color: 'var(--work)', on: 'var(--on-phase)' },
+  rest: { label: '숨 골라요', color: 'var(--rest)', on: 'var(--on-phase)' },
+  switch: { label: '바꿔요', color: 'var(--switch)', on: 'var(--on-phase)' },
 };
-const RING_R = 140;
-const RING_C = 2 * Math.PI * RING_R;
 const QUIT_HOLD_MS = 1000;
 const REPS_NUDGE_SEC = 120;
 const TICK_MS = 100; // rAF 대신 interval: 화면이 가려져도·사파리가 rAF 를 줄여도 시간·소리는 정확히
 
-// 디자인 A 클린 라이트(2026-10-26): 흰 카드 두 장(인형·숫자), 아래 짙은 NEXT. 가로·세로·휴대폰 가로.
+// 운동 화면(아이 디자인 1판): 조심할 점 한 줄이 가장 크게, 그림은 넓게, 남은 시간은 링크 한 바퀴. 가로·세로·휴대폰 가로.
 const LAYOUT_CSS = `
-  .pl-main { flex: 1; min-height: 0; display: grid; gap: 16px; padding: 4px 24px 0;
-    grid-template-columns: 1fr 360px; grid-template-rows: auto 1fr; grid-template-areas: "title side" "stage side"; }
-  .pl-title { grid-area: title; } .pl-stage { grid-area: stage; } .pl-side { grid-area: side; }
-  .pl-side { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-  .pl-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 22px 24px; }
-  .pl-num { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-  .pl-num svg { height: 100%; max-height: 290px; aspect-ratio: 1; transform: rotate(-90deg); }
+  .pl-main { flex: 1; min-height: 0; display: grid; gap: 10px 16px; padding: 4px 24px 0;
+    grid-template-columns: 1fr 300px; grid-template-rows: auto auto 1fr; grid-template-areas: "title title" "line line" "stage side"; }
+  .pl-title { grid-area: title; } .pl-line { grid-area: line; } .pl-stage { grid-area: stage; } .pl-side { grid-area: side; }
+  .pl-line { min-width: 0; text-align: center; font-size: clamp(72px, 6.5vw, ${UI.wide.lineFont}px); line-height: 1.15; word-break: keep-all; overflow-wrap: anywhere; }
+  .pl-line.is-story { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.3; }
+  .pl-side { min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+  .pl-num { position: relative; width: 100%; max-width: 300px; aspect-ratio: 200 / 110; }
+  .pl-num svg { width: 100%; height: 100%; }
   .pl-big { font-size: ${UI.wide.bigFont}px; font-weight: 700; letter-spacing: -0.05em; } .pl-big.is-reps { font-size: ${UI.wide.repFont}px; }
   .pl-big em { font-style: normal; font-weight: 500; color: var(--muted); font-size: .55em; letter-spacing: -0.02em; margin-left: .08em; }
   .pl-next { height: ${UI.wide.nextH}px; }
-  .pl-check { font-size: 24px; }
   @media (orientation: portrait) {
-    .pl-main { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; grid-template-areas: "title" "stage" "side"; gap: 10px; padding: 4px 12px 0; }
-    .pl-side { flex-direction: row; align-items: stretch; gap: 10px; }
-    .pl-panel { flex-direction: row; align-items: center; gap: 10px; padding: 12px; }
-    .pl-num { flex: 0 0 ${UI.tall.bigFont * 1.5}px; height: ${UI.tall.bigFont * 1.5}px; }
-    .pl-num svg { max-height: ${UI.tall.bigFont * 1.5}px; }
+    .pl-main { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: "title" "line" "stage" "side"; padding: 4px 12px 0; }
+    .pl-line { font-size: clamp(66px, 9.5vw, ${UI.tall.lineFont}px); }
+    .pl-line.is-story { font-size: clamp(30px, 5vw, 40px); }
+    .pl-side { padding: 6px; }
+    .pl-num { max-width: 240px; }
     .pl-big { font-size: ${UI.tall.bigFont}px; } .pl-big.is-reps { font-size: ${UI.tall.repFont}px; }
     .pl-next { height: ${UI.tall.nextH}px; }
-    .pl-check { font-size: 19px; }
-    .pl-wide-only { display: none; }
   }
-  /* 휴대폰 가로(낮은 가로 화면): 숫자·NEXT 를 줄여 인형 자리를 남긴다 */
+  /* 휴대폰 가로(낮은 가로 화면): 한 줄은 위에 전체 폭, 동작 이름은 숫자 위로 */
   @media (orientation: landscape) and (max-height: 520px) {
-    .pl-main { grid-template-columns: 1fr 250px; gap: 8px; padding: 2px 10px 0; }
-    .pl-panel { padding: 10px 12px; gap: 2px; }
-    .pl-num svg { max-height: 150px; }
+    .pl-main { grid-template-columns: 1fr 230px; gap: 4px 8px; padding: 0 10px; grid-template-areas: "line line" "stage title" "stage side"; }
+    .pl-line { font-size: ${UI.short.lineFont}px; }
+    .pl-line.is-story { font-size: 28px; }
+    .pl-side { padding: 4px 8px; }
+    .pl-num { height: 100%; width: auto; max-width: 100%; }
     .pl-big { font-size: ${UI.short.bigFont}px; } .pl-big.is-reps { font-size: ${UI.short.repFont}px; }
     .pl-next { height: ${UI.short.nextH}px; }
-    .pl-check { font-size: 16px; min-height: 0; }
-    .pl-short-hide { display: none; }
   }`;
 
 // 두 기기가 같은 날 만든 기록이 같은 번호가 되지 않게
 const randomTail = () => Math.random().toString(36).slice(2, 8);
 
-export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish }) {
+export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish, music, voice }) {
   let timer = null, steps = [], ticker = null, session = null, figure = null;
   let lastShownSec = null, lastIndex = -1, videoUrl = null, quitTimer = null, bannerUntil = 0;
   let clipToken = 0;
   let slow = false, reps = 0, figKey = '', stepShownAt = 0, shownCheck = -1, videoOpen = false;
   const brokenVideos = new Set();
+  let restSteps = []; // 쉬는 단계 번호 → 이야기 순서
   const now = () => performance.now() * speed;
 
   el.innerHTML = `
@@ -76,17 +74,18 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
       <button data-action="pause" class="h-12 short:h-10 w-12 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="일시정지">${icon('pause')}</button>
       <div class="flex-1 min-w-[40px] h-1.5 rounded-full bg-[color:var(--line)] overflow-hidden"><div data-ref="bar" class="h-full rounded-full bg-accent" style="width:0%"></div></div>
       <div data-ref="where" class="text-[15px] font-semibold text-muted nums whitespace-nowrap truncate"></div>
-      <button data-action="quit" class="h-11 short:h-10 px-3.5 shrink-0 rounded-xl bg-surface2 text-[15px] font-semibold text-muted select-none whitespace-nowrap flex items-center gap-1.5" aria-label="그만하기 (길게 누르기)">${icon('x')}<span data-ref="quitT">길게 눌러 끝내기</span></button>
+      <button data-action="quit" class="h-11 short:h-10 px-3.5 shrink-0 rounded-xl bg-surface2 text-[15px] font-semibold text-muted select-none whitespace-nowrap flex items-center gap-1.5" aria-label="그만하기 (길게 누르기)">${icon('x')}<span data-ref="quitT">길게 눌러 끝내요</span></button>
     </div>
     <div data-ref="banner" class="hidden mx-6 portrait:mx-3 mb-2 px-4 py-2 short:py-1 rounded-xl text-base short:text-sm font-semibold bg-prep text-onprep text-center"></div>
     <div class="pl-main">
-      <div class="pl-title min-w-0 flex flex-col">
-        <div data-ref="kicker" class="kicker short:hidden"></div>
-        <div class="flex items-baseline gap-3 min-w-0">
-          <div data-ref="name" class="text-[40px] portrait:text-[30px] short:text-[24px] leading-tight font-bold tracking-tight truncate"></div>
-          <div data-ref="side" class="text-2xl portrait:text-xl short:text-lg font-bold text-accent whitespace-nowrap"></div>
-        </div>
+      <div class="pl-title min-w-0 flex flex-wrap items-center content-start gap-x-3 gap-y-1 short:gap-x-2">
+        <div data-ref="phase" class="h-9 short:h-6 px-3.5 short:px-2 rounded-full text-lg short:text-sm font-bold inline-flex items-center whitespace-nowrap"></div>
+        <div data-ref="name" class="min-w-0 max-w-full text-[32px] portrait:text-[26px] short:text-[20px] leading-tight font-bold tracking-tight truncate"></div>
+        <div data-ref="side" class="text-2xl portrait:text-xl short:text-base font-bold text-accent whitespace-nowrap"></div>
+        <div data-ref="setinfo" class="text-base short:text-sm font-semibold text-muted nums whitespace-nowrap"></div>
+        <div data-ref="next" class="ml-auto short:ml-0 min-w-0 max-w-full text-base short:text-sm font-semibold text-muted truncate"></div>
       </div>
+      <div data-ref="check" class="pl-line font-bold tracking-tight"></div>
       <section class="pl-stage card relative min-h-0 rounded-3xl overflow-hidden" style="background:var(--stage, var(--surface))">
         <div data-ref="visual" class="absolute inset-0"></div>
         <div data-ref="clip" class="absolute inset-0 hidden"></div>
@@ -94,26 +93,13 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
         <button data-action="slow" class="absolute right-4 bottom-4 portrait:right-3 portrait:bottom-3 short:right-2 short:bottom-2 z-10 h-14 px-4 portrait:h-12 portrait:px-3 portrait:text-base short:h-10 short:px-3 short:text-sm rounded-2xl text-lg font-semibold flex items-center gap-2 shadow-sm bg-surface ring-1 ring-[color:var(--line)]">${icon('slow')}천천히</button>
         <div data-ref="videohost"></div>
       </section>
-      <section class="pl-side">
-        <div class="pl-panel card rounded-3xl">
-          <div class="shrink-0 flex items-center justify-between gap-3 portrait:flex-col portrait:items-start portrait:justify-center portrait:order-2 portrait:flex-1 portrait:min-w-0">
-            <div data-ref="phase" class="h-9 short:h-8 px-3.5 rounded-full text-lg short:text-base font-bold inline-flex items-center whitespace-nowrap"></div>
-            <div data-ref="setinfo" class="text-base short:text-sm font-semibold text-muted nums whitespace-nowrap"></div>
-            <div data-ref="checkT" class="hidden portrait:block pl-check font-semibold leading-snug"></div>
-          </div>
-          <div class="pl-num">
-            <svg viewBox="0 0 320 320">
-              <circle cx="160" cy="160" r="${RING_R}" fill="none" stroke="var(--surface2)" stroke-width="16"/>
-              <circle data-ref="ring" cx="160" cy="160" r="${RING_R}" fill="none" stroke="var(--work)" stroke-width="16" stroke-linecap="round" stroke-dasharray="${RING_C}" stroke-dashoffset="0" style="transition:stroke-dashoffset .1s linear"/>
-            </svg>
-            <div data-ref="big" class="pl-big absolute inset-0 flex items-center justify-center nums leading-none"></div>
-          </div>
-        </div>
-        <div class="pl-wide-only card rounded-3xl px-5 py-4 short:px-3 short:py-2 flex items-start gap-3">
-          <div class="min-w-0 flex-1">
-            <div data-ref="check" class="pl-check font-semibold leading-snug tracking-tight min-h-[62px] short:min-h-0"></div>
-            <div data-ref="next" class="pl-short-hide mt-1 text-sm font-semibold text-muted truncate"></div>
-          </div>
+      <section class="pl-side card rounded-3xl">
+        <div class="pl-num">
+          <svg viewBox="0 0 200 110" fill="none" stroke-width="10">
+            <rect x="8" y="8" width="184" height="94" rx="44" stroke="var(--line)"/>
+            <rect data-ref="ring" x="8" y="8" width="184" height="94" rx="44" pathLength="100" stroke="var(--trail, var(--accent))" stroke-linecap="round" stroke-dasharray="100 100" stroke-dashoffset="100" style="transition:stroke-dashoffset .1s linear"/>
+          </svg>
+          <div data-ref="big" class="pl-big absolute inset-0 flex items-center justify-center nums leading-none"></div>
         </div>
       </section>
     </div>
@@ -129,7 +115,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     </div>
     <div data-ref="paused" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center gap-8" style="background:color-mix(in srgb, var(--bg) 94%, transparent)">
       <div class="kicker">Paused</div>
-      <div class="text-6xl portrait:text-5xl font-bold tracking-tight">잠깐 쉬는 중</div>
+      <div class="text-5xl portrait:text-4xl font-bold tracking-tight text-center px-4">잠깐 멈췄어요</div>
       <button data-action="resume" class="h-24 px-14 rounded-[28px] bg-ink text-bg text-4xl font-bold flex items-center gap-4">${icon('play')}계속하기</button>
     </div>`;
   const $ = r => el.querySelector(`[data-ref="${r}"]`);
@@ -163,6 +149,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     box.innerHTML = `<video playsinline muted loop autoplay class="w-full h-full object-contain" src="${videoUrl}"></video>`;
     box.classList.remove('hidden');
     const v = box.firstElementChild;
+    setRate(v);
     const { startSec = 0, endSec = null } = clip.trim ?? {};
     v.addEventListener('loadedmetadata', () => { v.currentTime = startSec; });
     v.addEventListener('timeupdate', () => { if (endSec != null && v.currentTime >= endSec) v.currentTime = startSec; });
@@ -171,11 +158,13 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     return true;
   }
 
+  // 천천히는 내 영상에도 (새 영상을 읽어도 유지되게 기본 속도까지)
+  const setRate = v => { if (v) v.defaultPlaybackRate = v.playbackRate = slow ? 0.5 : 1; };
+
   function setSlowBtn() {
     const b = btn('slow');
     b.innerHTML = `${icon('slow')}${slow ? '천천히 켬' : '천천히'}`;
     b.className = `absolute right-4 bottom-4 portrait:right-3 portrait:bottom-3 short:right-2 short:bottom-2 z-10 h-14 px-4 portrait:h-12 portrait:px-3 portrait:text-base short:h-10 short:px-3 short:text-sm rounded-2xl text-lg font-semibold flex items-center gap-2 shadow-sm ${slow ? 'bg-accent text-white' : 'bg-surface ring-1 ring-[color:var(--line)]'}`;
-    b.classList.toggle('hidden', clipOn);
   }
 
   function showBig() {
@@ -230,14 +219,14 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     return n ? byId(n.exerciseId)?.name : null;
   }
 
-  function renderCheck(ex) {
-    const n = ex.checkpoints.length;
-    const k = checkpointAt(performance.now() - stepShownAt, n);
+  // 쉬는 동안은 이야기 한 줄, 그 밖에는 조심할 점 한 줄
+  function renderCheck(ex, st) {
+    const rest = st.step.kind === 'rest';
+    const k = rest ? `s${st.index}` : checkpointAt(performance.now() - stepShownAt, ex.checkpoints.length);
     if (k === shownCheck) return;
     shownCheck = k;
-    const t = n ? `<span class="text-muted font-bold mr-1.5 nums">${k + 1}</span>${esc(ex.checkpoints[k])}` : '';
-    $('check').innerHTML = t;
-    $('checkT').innerHTML = t;
+    $('check').classList.toggle('is-story', rest);
+    $('check').innerHTML = esc(rest ? storyFor(session.id, restSteps.indexOf(st.index)) : ex.checkpoints[k] ?? '');
   }
 
   function renderVideoBtn(s) {
@@ -256,30 +245,28 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
         stepShownAt = performance.now(); shownCheck = -1;
         showClip(s.exerciseId).then(on => { if (on === null) return; setSlowBtn(); if (!on) playFigure(); });
       }
-      $('name').textContent = ex.name;
       const nn = nextName(st.index);
-      $('next').textContent = nn ? `다음 · ${nn}` : '마지막 동작이에요!';
+      $('name').textContent = s.after ? '다 했어요, 쉬어요' : ex.name;
+      $('next').textContent = !nn ? '마지막 동작이에요' : s.after ? `이제 ${nn} 할 차례예요` : `다음 · ${nn}`;
       const ph = PHASE[s.kind];
       const phaseEl = $('phase');
       // 색 글자는 흰 바탕에서 안 보여서(준비 주황 2:1) 색 칩 + 대비 글자로
       phaseEl.style.background = ph.color; phaseEl.style.color = ph.on;
-      phaseEl.textContent = s.kind === 'prep' ? (s.block === 'main' ? '준비' : s.block === 'warmup' ? '웜업' : '쿨다운') : ph.label;
-      $('kicker').textContent = CAT_EN[s.block === 'main' ? ex.category : s.block] ?? '';
-      $('ring').setAttribute('stroke', `var(--${s.kind === 'switch' ? 'switch' : s.kind})`);
-      $('side').textContent = s.side === 'L' ? '왼쪽' : s.side === 'R' ? '오른쪽' : s.kind === 'switch' ? '반대쪽으로!' : '';
-      $('setinfo').textContent = s.sets > 1 ? `세트 ${s.set} / ${s.sets}` : '';
+      phaseEl.textContent = s.kind === 'prep' ? (s.block === 'main' ? ph.label : s.block === 'warmup' ? '몸을 풀어요' : '마무리해요') : ph.label;
+      $('side').textContent = s.side === 'L' ? '왼쪽' : s.side === 'R' ? '오른쪽' : s.kind === 'switch' ? '반대쪽도 해요' : '';
+      $('setinfo').textContent = s.sets > 1 && !s.after ? `세트 ${s.set} / ${s.sets}` : '';
       $('nudge').style.opacity = '0';
       lastShownSec = null;
       setSlowBtn();
       if (!exChanged) playFigure();
     }
-    renderCheck(ex);
+    renderCheck(ex, st);
     renderVideoBtn(s);
     // 큰 숫자: 초가 바뀔 때만
     const big = $('big');
     if (st.remainingSec == null) {
       if (lastShownSec !== 'reps') showBig();
-      $('ring').setAttribute('stroke-dashoffset', '0');
+      $('ring').setAttribute('stroke-dashoffset', '100');
       if (!isReps3d(s) || !repDisplay({ count: reps, target: s.reps }).done) {
         $('nudge').style.opacity = st.elapsedSec > REPS_NUDGE_SEC ? (Math.floor(st.elapsedSec) % 2 ? '1' : '0.3') : '0';
       }
@@ -287,7 +274,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
       const sec = Math.max(0, Math.ceil(st.remainingSec));
       if (sec !== lastShownSec) { big.classList.remove('is-reps'); big.textContent = String(sec); lastShownSec = sec; }
       const frac = Math.max(0, st.remainingSec / s.durationSec);
-      $('ring').setAttribute('stroke-dashoffset', String(RING_C * (1 - frac)));
+      $('ring').setAttribute('stroke-dashoffset', String(100 * frac));
       $('nudge').style.opacity = '0';
     }
     $('bar').style.width = `${(st.progress * 100).toFixed(1)}%`;
@@ -349,6 +336,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     clearInterval(ticker);
     timer = null;
     figure?.stop();
+    music?.stop(); voice?.stop();
     $('videohost').innerHTML = ''; videoOpen = false;
     wake.release();
     repo.saveSession(session);
@@ -357,9 +345,10 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
 
   async function begin(plan) {
     steps = compileSession(plan.items);
+    restSteps = steps.flatMap((x, i) => (x.kind === 'rest' ? [i] : []));
     totalSec = steps.reduce((s, x) => s + (x.durationSec ?? (x.reps ?? 0) * (byId(x.exerciseId)?.secPerRep ?? 3)), 0);
     session = buildSession(plan);
-    lastIndex = -1; figKey = ''; slow = false;
+    lastIndex = -1; figKey = ''; slow = false; shownCheck = -1;
     figure ??= createFigure($('visual'), { onFallback: () => {
       banner('이 기기에서는 3D 대신 막대 그림으로 보여 줄게요');
       figKey = ''; lastShownSec = null; showBig(); // '0 / N' 대신 'N회'
@@ -371,6 +360,8 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     handle(timer.start());
     renderStep(timer.state());
     ticker = setInterval(loop, TICK_MS);
+    music?.start();
+    voice?.start(goNext); // 말로 "다음" = 다음 단추
     const w = await wake.acquire();
     if (w !== 'active') banner('화면이 꺼지지 않게: 설정 › 디스플레이 › 자동 잠금 › 안 함', 7000);
     if (audio.needsUnlock()) banner('화면을 한 번 탭하면 소리가 나요', 6000);
@@ -382,10 +373,10 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     const exId = st.step.exerciseId;
     const v = referenceVideo(exId);
     if (!v) return;
-    timer.pause();
+    timer.pause(); music?.pause();
     videoOpen = true;
     btn('video').classList.add('hidden');
-    const back = () => { videoOpen = false; if (timer) { timer.resume(); playFigure(true); } };
+    const back = () => { videoOpen = false; if (timer) { timer.resume(); music?.resume(); playFigure(true); } };
     figure?.stop();
     openVideo($('videohost'), v, {
       onDone: back,
@@ -393,19 +384,23 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     });
   }
 
+  // 다음 단추와 말("다음")이 같이 쓴다. 멈춤 중(타이머가 무시)·영상 창에서는 아무 일 없음
+  function goNext() {
+    if (!timer || videoOpen) return;
+    const evs = timer.next();
+    if (!evs.length) return;
+    audio.play('tap');
+    btn('next').animate?.([{ filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], { duration: 250 });
+    handle(evs);
+  }
+
   // NEXT: 누르는 순간 반응 (pointerdown), 디바운스는 타이머가
   el.addEventListener('pointerdown', e => {
     const b = e.target.closest('[data-action]');
     if (!b || !timer || videoOpen) return;
     const act = b.dataset.action;
-    if (act === 'next') {
-      const evs = timer.next();
-      if (evs.length) {
-        audio.play('tap');
-        b.animate?.([{ filter: 'brightness(1.6)' }, { filter: 'brightness(1)' }], { duration: 250 });
-        handle(evs);
-      }
-    } else if (act === 'quit') {
+    if (act === 'next') goNext();
+    else if (act === 'quit') {
       $('quitT').textContent = '계속 누르면 끝나요…';
       quitTimer = setTimeout(() => finish('partial'), QUIT_HOLD_MS);
     }
@@ -413,7 +408,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
   const cancelQuit = () => {
     if (quitTimer) { clearTimeout(quitTimer); quitTimer = null; }
     const q = $('quitT');
-    if (q) q.textContent = '길게 눌러 끝내기';
+    if (q) q.textContent = '길게 눌러 끝내요';
   };
   el.addEventListener('pointerup', cancelQuit);
   el.addEventListener('pointercancel', cancelQuit);
@@ -422,9 +417,9 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     const b = e.target.closest('[data-action]');
     if (!b || !timer) return;
     const act = b.dataset.action;
-    if (act === 'pause' && !videoOpen) { timer.pause(); figure?.stop(); $('paused').classList.remove('hidden'); }
-    if (act === 'resume') { timer.resume(); $('paused').classList.add('hidden'); playFigure(true); }
-    if (act === 'slow') { slow = !slow; setSlowBtn(); playFigure(); }
+    if (act === 'pause' && !videoOpen) { timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); }
+    if (act === 'resume') { timer.resume(); music?.resume(); $('paused').classList.add('hidden'); playFigure(true); }
+    if (act === 'slow') { slow = !slow; setSlowBtn(); setRate($('clip').querySelector('video')); playFigure(); }
     if (act === 'video') openRefVideo();
   });
 

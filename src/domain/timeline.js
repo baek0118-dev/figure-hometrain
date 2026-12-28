@@ -41,9 +41,18 @@ function defaultPrep(items, i) {
   return prev && prev.block === 'main' && prev.slot === item.slot ? PREP_SEC.slotNext : PREP_SEC.slotFirst;
 }
 
+const AFTER_REST_SEC = 15;
+
 export function compileSession(items) {
-  return items.flatMap((item, i) =>
-    compileItem(item, { prepSec: item.prepSec ?? defaultPrep(items, i), itemIndex: i }));
+  return items.flatMap((item, i) => {
+    const steps = compileItem(item, { prepSec: item.prepSec ?? defaultPrep(items, i), itemIndex: i });
+    // 시간 재는 동작은 끝나고 쉰 뒤 다음으로(마지막 동작 제외)
+    if (byId(item.exerciseId)?.mode !== 'reps' && i < items.length - 1) {
+      const { exerciseId, block, itemIndex, sets } = steps[0];
+      steps.push({ exerciseId, block, itemIndex, sets, kind: 'rest', set: item.sets, side: null, after: true, durationSec: item.restSec || AFTER_REST_SEC });
+    }
+    return steps;
+  });
 }
 
 export function stepSec(step) {

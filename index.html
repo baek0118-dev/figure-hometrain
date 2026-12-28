@@ -32,6 +32,7 @@
             ink: 'var(--text)', muted: 'var(--muted)', line: 'var(--line)', accent: 'var(--accent)',
             prep: 'var(--prep)', work: 'var(--work)', rest: 'var(--rest)', switch: 'var(--switch)',
             onphase: 'var(--on-phase)', onprep: 'var(--on-prep)',
+            go: 'var(--go)', ongo: 'var(--on-go)', trail: 'var(--trail)',
           },
           fontFamily: { sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', '"Apple SD Gothic Neo"', '"Noto Sans KR"', 'sans-serif'] },
           // 디자인 A(2026-10-26): 굵기를 한 단계 낮춰 '어른 앱'처럼 — 가변 글꼴이라 중간 굵기도 됨
@@ -47,25 +48,28 @@
     /* 테마 토큰 — 설계 §11.2 (day / night / outdoor) · 디자인 A 클린 라이트(2026-10-26)
        --shadow: 카드 그림자, --cat-*: 블록 색 점 */
     :root, [data-theme="day"] {
-      --bg: #f2f4f6; --surface: #ffffff; --surface2: #f2f4f6; --text: #191f28; --muted: #6b7684;
-      --line: #e5e8eb; --accent: #3182f6; --on-phase: #ffffff; --on-prep: #191f28;
-      --prep: #ff9f0a; --work: #3182f6; --rest: #00a77d; --switch: #7c5cfc;
+      --bg: #e5f3f6; --surface: #ffffff; --surface2: #d8ebf0; --text: #102f40; --muted: #47626f;
+      --line: #c9e0e6; --accent: #006a9e; --on-phase: #ffffff; --on-prep: #102f40;
+      --prep: #ff9f0a; --work: #006a9e; --rest: #00a77d; --switch: #7c5cfc;
+      --go: #6b3fd4; --on-go: #ffffff; --trail: #1a8ac4;
       --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.04);
-      --cat-jump: #3182f6; --cat-spin: #7c5cfc; --cat-balance: #00a77d; --cat-flex: #ff8a3d;
+      --cat-jump: #006a9e; --cat-spin: #7c5cfc; --cat-balance: #00a77d; --cat-flex: #ff8a3d;
     }
-    /* 밤: 눈부시지 않게 따뜻한 흰 글자, 파랑 대신 주황 */
+    /* 밤: 첫 얼음 밤 — 짙은 청록 바탕, 눈부시지 않은 흰 글자 */
     [data-theme="night"] {
-      --bg: #101113; --surface: #1c1d21; --surface2: #26272c; --text: #ece7df; --muted: #9a958c;
-      --line: #2e2f35; --accent: #f0a35e; --on-phase: #101113; --on-prep: #101113;
-      --prep: #d9a933; --work: #f0a35e; --rest: #6fae86; --switch: #a58bd6;
+      --bg: #102b38; --surface: #173643; --surface2: #204453; --text: #e7f7fa; --muted: #9fc0cb;
+      --line: #2b4f5e; --accent: #69d5ed; --on-phase: #102b38; --on-prep: #102b38;
+      --prep: #d9a933; --work: #69d5ed; --rest: #6fae86; --switch: #a58bd6;
+      --go: #6b3fd4; --on-go: #ffffff; --trail: #5cc8ee;
       --shadow: none;
-      --cat-jump: #f0a35e; --cat-spin: #a58bd6; --cat-balance: #6fae86; --cat-flex: #d98c8c;
+      --cat-jump: #69d5ed; --cat-spin: #a58bd6; --cat-balance: #6fae86; --cat-flex: #d98c8c;
     }
     /* 야외(햇빛): 흰 바탕·검은 글자·진한 색, 테두리로 구분 */
     [data-theme="outdoor"] {
       --bg: #ffffff; --surface: #ffffff; --surface2: #eef0f3; --text: #000000; --muted: #2b2f36;
       --line: #000000; --accent: #0050d0; --on-phase: #ffffff; --on-prep: #000000;
       --prep: #ffb800; --work: #0050d0; --rest: #007a3d; --switch: #6b00c9;
+      --go: #5a1fc0; --on-go: #ffffff; --trail: #0070b8;
       --shadow: 0 0 0 2px #000;
       --cat-jump: #0050d0; --cat-spin: #6b00c9; --cat-balance: #007a3d; --cat-flex: #c84b00;
     }
@@ -91,9 +95,10 @@
     .ico { width: 1.15em; height: 1.15em; flex: none; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
     .kicker { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
     .seg { display: flex; padding: 4px; gap: 2px; border-radius: 14px; background: var(--surface2); }
-    .seg > button { border-radius: 10px; color: var(--muted); font-weight: 600; }
+    .seg > button { border-radius: 10px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+    @media (max-width: 400px) { .seg > button { padding-inline: 10px; } }
     .seg > button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-    [data-theme="night"] .seg > button.on { background: #3a3b41; box-shadow: none; }
+    [data-theme="night"] .seg > button.on { background: #2f5c6e; box-shadow: none; }
     [data-theme="outdoor"] .seg > button.on { background: #000; color: #fff; }
     button { touch-action: manipulation; }
 
@@ -102,6 +107,7 @@
 <body data-theme="day" class="font-sans">
   <div id="app">
     <section data-screen="start"></section>
+    <section data-screen="records" hidden></section>
     <section data-screen="family" hidden></section>
     <section data-screen="menu" hidden></section>
     <section data-screen="player" hidden></section>

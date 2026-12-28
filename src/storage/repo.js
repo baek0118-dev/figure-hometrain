@@ -10,6 +10,7 @@ import { AREAS } from '../domain/weather.js';
 import { REQUEST_KINDS, REQUEST_MAX } from '../domain/requests.js';
 
 const APP = 'yuha-figure-hometrain';
+export const MEMO_MAX = 20;
 
 export const DEFAULT_SETTINGS = {
   volume: 80,
@@ -38,7 +39,7 @@ const optional = (x, ok) => x == null || ok(x);
 const validSession = s => isObj(s) && typeof s.id === 'string' && isDate(s.date)
   && ['results', 'planned'].every(k => optional(s[k], v => Array.isArray(v) && v.every(isObj)));
 const validDay = ([key, d]) => isDate(key) && isObj(d) && d.date === key && optional(d.note, v => typeof v === 'string')
-  && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && ['updatedAt', 'noteAt', 'iceAt'].every(k => optional(d[k], Number.isFinite));
+  && optional(d.memo, v => typeof v === 'string') && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && ['updatedAt', 'noteAt', 'iceAt', 'memoAt'].every(k => optional(d[k], Number.isFinite));
 
 // 가족이 함께 쓰는 설정(서버로 맞춤)과 값 검사. 나머지 설정(소리·화면·장소·영상)은 기기마다 따로.
 const SHARED = {
@@ -114,15 +115,16 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     return writeSessions(list);
   }
 
-  // 하루 기록(일지·빙상 시간) — 설계 2026-12-27 §6. { [날짜]: { date, note, noteAt, iceMin, iceAt, updatedAt } }
+  // 하루 기록(일지·빙상 시간) — 설계 2026-12-27 §6. { [날짜]: { date, note, noteAt, iceMin, iceAt, memo, memoAt, updatedAt } }
   const days = () => store.get('days', {});
   const day = date => days()[date] ?? null;
-  // noteAt·iceAt: 그 칸을 마지막으로 '바꾼' 시각 — 두 기기 기록을 합칠 때 칸마다 비교(domain/merge.js)
+  // noteAt·iceAt·memoAt: 그 칸을 마지막으로 '바꾼' 시각 — 두 기기 기록을 합칠 때 칸마다 비교(domain/merge.js)
   // guess: 시간표로 짐작한 빙상 시간 — 가장 옛 시각(1)으로 남겨, 어느 기기에서든 손으로 적은 값이 이긴다
   function saveDay(date, patch, { guess = false } = {}) {
     const old = day(date);
     const next = { ...old, ...patch, date, updatedAt: stamp(old?.updatedAt) };
-    for (const [k, at] of [['note', 'noteAt'], ['iceMin', 'iceAt']]) {
+    if (next.memo != null) next.memo = [...next.memo].slice(0, MEMO_MAX).join(''); // 달력 칸에 보이는 짧은 글
+    for (const [k, at] of [['note', 'noteAt'], ['iceMin', 'iceAt'], ['memo', 'memoAt']]) {
       const was = old?.[k] == null ? undefined : old[at] ?? old.updatedAt; // 옛 기록은 칸 시각이 없다 → 하루 시각을 물려줌
       if (next[k] !== old?.[k]) next[at] = stamp(was); else if (was != null) next[at] = was;
     }
@@ -269,12 +271,12 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     const inBackup = new Map(obj.sessions.map(s => [s.id, s]));
     const lost = sessions().filter(s => {
       const b = inBackup.get(s.id);
-      return !b || (s.stamp && !b.stamp) || (s.evaluation && !b.evaluation);
+      return !b || (s.stamp && !b.stamp) || (s.evaluation && !b.evaluation) || (s.sticker != null && b.sticker == null);
     }).length
       + Object.values(days()).filter(d => {
         const b = newDays[d.date];
-        if (!b) return !!(d.note || d.iceMin);
-        return d.updatedAt > (b.updatedAt ?? 0) && (d.note !== b.note || d.iceMin !== b.iceMin);
+        if (!b) return !!(d.note || d.iceMin || d.memo);
+        return d.updatedAt > (b.updatedAt ?? 0) && (d.note !== b.note || d.iceMin !== b.iceMin || d.memo !== b.memo);
       }).length
       // 일요일 점검에서 확정한 주: 백업에 없거나, 백업 쪽이 같은 날 이전에 정한 다른 내용이면 사라짐
       + Object.entries(settings().weeks ?? {}).filter(([k, w]) => {

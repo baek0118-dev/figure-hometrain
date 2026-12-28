@@ -20,7 +20,7 @@ function mergeDay(a, b) {
     const { v, t } = later(cell(a), cell(b), c => c.t);
     return v == null ? {} : { [value]: v, [at]: t };
   };
-  return { date: a.date, ...pick('note', 'noteAt'), ...pick('iceMin', 'iceAt'), updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0) };
+  return { date: a.date, ...pick('note', 'noteAt'), ...pick('iceMin', 'iceAt'), ...pick('memo', 'memoAt'), updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0) };
 }
 
 export function mergeRecords(a, b) {

@@ -4,6 +4,7 @@ import { CATEGORIES } from '../../domain/validate.js';
 import { CAT_KO, esc } from '../format.js';
 import { matchClipFiles } from '../../domain/clipfiles.js';
 import { icon } from '../icons.js';
+import { MUSIC_KEY } from '../../engine/music.js';
 import { autoTrim } from '../../ai/autotrim.js';
 import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
 import { ICE_WED_CHOICES } from '../../domain/schedule.js';
@@ -29,8 +30,8 @@ function videoDuration(blob) {
   });
 }
 
-export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu' }) {
-  let clips = [], est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
+export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', music = null, voice = null }) {
+  let clips = [], song = null, est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
   let trimEd = null; // { clipId, url, duration, start, end, by }
   let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
   let planDirty = false; // 메뉴에 영향 주는 설정(키 크는 시기)을 바꿨을 때만 돌아가며 새로 짬 — 엄마가 고친 메뉴 지키기
@@ -79,7 +80,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
   async function refreshClips() {
     try {
       const m = await media();
-      clips = await m.list();
+      const all = await m.list();
+      clips = all.filter(c => c.exerciseId !== MUSIC_KEY);
+      song = all.find(c => c.exerciseId === MUSIC_KEY) ?? null;
       est = await m.estimate();
     } catch { clips = []; }
     render();
@@ -196,7 +199,15 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
               <input data-action="volume" type="range" min="0" max="100" value="${vol}" class="flex-1 h-10"><div class="text-xl nums w-12">${vol}</div></div>
             <div class="flex gap-3 flex-wrap">${toggle('beeps', s.beeps, '3·2·1 비프')}${toggle('chimes', s.chimes, '차임')}
               <button data-action="testsound" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">소리 시험</button></div>
-            <div class="text-base text-muted">무음 모드에서 안 들리면 아이패드 소리를 켜 주세요.</div>`)}
+            <div class="text-base text-muted">무음 모드에서 안 들리면 아이패드 소리를 켜 주세요.</div>
+            <div class="flex gap-3 items-center flex-wrap"><div class="text-xl font-bold">운동 음악</div>
+              <label class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2 flex items-center cursor-pointer">${song ? '다른 음악으로' : '음악 고르기'}
+                <input type="file" accept="audio/*" data-action="music" class="hidden"></label>
+              ${song ? '<button data-action="delmusic" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">음악 빼기</button>' : ''}</div>
+            <div class="text-base text-muted">${song ? '운동할 때 고른 음악이 나와요. ' : ''}음악 파일은 이 기기에만 있어요. 유튜브나 음악 앱의 노래는 쓸 수 없어요.</div>
+            ${voice?.supported ? `<div class="flex gap-3 items-center flex-wrap">${toggle('voiceNext', !!local.get('voiceNext'), '말로 넘기기')}</div>
+            <div class="text-base text-muted">부모님이 정해 주세요. 켜면 운동하는 동안 마이크가 켜지고, “다음”이라고 말하면 넘어가요. ${voice.isLocal() ? '소리는 이 기기 안에서만 알아들어요.' : '말을 알아듣는 동안 소리가 애플이나 구글 서버로 갈 수 있어요.'} 앱은 소리와 말을 저장하지 않아요.</div>`
+              : '<div class="text-base text-muted">말로 넘기기는 이 기기에서 쓸 수 없어요.</div>'}`)}
           ${card('Display', '화면·저소음', `
             <div class="flex gap-2 flex-wrap">${['auto', 'day', 'night', 'outdoor'].map(t => `<button data-action="theme" data-value="${t}" class="h-12 px-4 rounded-xl text-lg font-semibold ${s.theme === t ? 'bg-accent text-white' : 'bg-surface2'}">${{ auto: '자동', day: '낮', night: '밤', outdoor: '야외' }[t]}</button>`).join('')}</div>
             <div class="flex gap-3 items-center flex-wrap">${toggle('quietEnabled', s.quietEnabled, '야간 저소음 (아파트)')}
@@ -278,7 +289,15 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         break;
       }
       case 'logout': sync.signOut(); flash('로그아웃했어요. 이 기기의 기록은 그대로예요'); break;
-      case 'toggle': repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt' || b.dataset.key === 'gymJump') planDirty = true; render(); break;
+      case 'toggle':
+        if (b.dataset.key === 'voiceNext') { // 기기마다 따로: 가족 맞추기로 다른 기기의 마이크가 켜지면 안 됨
+          if (local.get('voiceNext')) { local.remove('voiceNext'); render(); break; }
+          const got = await voice.ask();
+          if (got === 'ok') { local.set('voiceNext', true); flash('말로 넘기기를 켰어요'); render(); }
+          else flash(got === 'denied' ? '마이크를 쓸 수 없어요. 기기 설정에서 마이크를 허락해 주세요' : '지금은 말을 알아들을 수 없어요. 인터넷을 확인해 주세요');
+          break;
+        }
+        repo.saveSettings({ [b.dataset.key]: !s[b.dataset.key] }); if (b.dataset.key === 'growthSpurt' || b.dataset.key === 'gymJump') planDirty = true; render(); break;
       case 'ice': {
         const { iceHours: cur, iceFromDays } = weeklyLoad({ date: today(), sessions: [], settings: s, days: repo.days() });
         const hours = Math.min(40, Math.max(iceFromDays, Math.round((cur + Number(b.dataset.delta)) * 2) / 2));
@@ -296,7 +315,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
         sync?.signOut(); // 먼저: 아니면 서버 기록이 바로 되살아난다
-        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak', 'opinions', 'opinions.bak']) local.remove(k);
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak', 'opinions', 'opinions.bak', 'voiceNext']) local.remove(k);
         confirmReset = false; flash(sync ? '이 기기에서 전부 지웠어요. 서버 기록은 남아 있어요' : '전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();
@@ -323,6 +342,11 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         flash(r?.by === 'ai' ? 'AI 가 구간을 골랐어요' : `AI 를 못 써서 움직임으로 골랐어요${r?.aiError ? ` (${r.aiError})` : ''}`);
         break;
       }
+      case 'delmusic':
+        if (song) await (await media()).deleteClip(song.clipId);
+        await music?.load();
+        flash('음악을 뺐어요'); refreshClips();
+        break;
       case 'delvideo': {
         await (await media()).deleteClip(b.dataset.clip);
         const map = { ...(s.videoMap ?? {}) }; delete map[b.dataset.ex];
@@ -372,6 +396,20 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         onVideoChanged?.();
         flash(`${byId(t.dataset.ex).name} 영상 저장! 시범 구간 고르는 중…`);
         autoTrim({ media, ai, clipId }).then(r => { flash(r?.by === 'ai' ? 'AI 가 시범 구간을 골랐어요' : '움직임으로 시범 구간을 골랐어요'); refreshClips(); }).catch(() => {});
+      } catch {
+        flash('저장 공간이 부족해요. 다른 영상을 지워 주세요');
+      }
+      refreshClips();
+    }
+    if (t.dataset.action === 'music' && t.files?.[0]) {
+      const f = t.files[0];
+      if (f.size > MAX_MB * MB) { flash(`음악 파일이 너무 커요(${fmtMB(f.size)})`); return; }
+      const durationSec = await videoDuration(f);
+      if (!durationSec) { flash('이 파일은 틀 수 없어요. 다른 음악을 골라 주세요'); return; }
+      try {
+        await (await media()).putClip({ exerciseId: MUSIC_KEY, blob: f, durationSec });
+        await music?.load();
+        flash('음악을 골랐어요');
       } catch {
         flash('저장 공간이 부족해요. 다른 영상을 지워 주세요');
       }

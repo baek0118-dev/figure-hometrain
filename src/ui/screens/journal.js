@@ -4,12 +4,14 @@ import { esc, hm } from '../format.js';
 import { icon } from '../icons.js';
 import { weekday } from '../../domain/dates.js';
 import { iceMinutesOn } from '../../domain/schedule.js';
+import { MEMO_MAX } from '../../storage/repo.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const MAX_ICE_MIN = 480;
-const DRAFTS = 'journal.drafts'; // { [날짜]: { note?, noteAt, iceMin?, iceAt } } 저장 전 글. 손댄 칸만, ...At = 쓰기 시작한 저장본의 시각
+const DRAFTS = 'journal.drafts'; // { [날짜]: { note?, noteAt, iceMin?, iceAt, memo?, memoAt } } 저장 전 글. 손댄 칸만, ...At = 쓰기 시작한 저장본의 시각
 // 저장본에서 그 칸을 고친 시각 (칸이 비었으면 null)
-const cellAt = (d, k) => (d?.[k] == null ? null : d[k === 'note' ? 'noteAt' : 'iceAt'] ?? d.updatedAt ?? 0);
+const AT = { note: 'noteAt', iceMin: 'iceAt', memo: 'memoAt' };
+const cellAt = (d, k) => (d?.[k] == null ? null : d[AT[k]] ?? d.updatedAt ?? 0);
 
 // 격주 수요일을 아직 안 골랐으면 짐작하지 않는다(쉬는 주까지 쌓이지 않게)
 const plannedIce = (date, settings) => (weekday(date) === 3 && !settings.iceWed ? 0 : iceMinutesOn(date, settings));
@@ -20,7 +22,7 @@ function stepIce(now, delta, plan) {
 }
 
 export function mountJournal(el, { repo, local, today, isAdmin = () => false }) {
-  let cur = null; // { date, note, iceMin, touched: { note, iceMin }, at: { note, iceMin }, onClose }
+  let cur = null; // { date, note, memo, iceMin, touched: { note, iceMin, memo }, at: { 같은 셋 }, onClose }
   let error = '';
 
   const drafts = () => local.get(DRAFTS, {});
@@ -30,16 +32,18 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     const saved = repo.day(date);
     const draft = isAdmin() ? undefined : drafts()[date]; // 관리자는 아이가 쓰다 만 글을 보지도 지우지도 않는다
     // 쓰던 사이 저장된 기록이 바뀌었으면(백업 불러오기) 어느 쪽도 지우지 않게: 불러온 기록 + 쓰던 글
-    const at = { note: cellAt(saved, 'note'), iceMin: cellAt(saved, 'iceMin') };
-    const touched = { note: draft?.note != null, iceMin: draft?.iceMin != null };
+    const at = { note: cellAt(saved, 'note'), iceMin: cellAt(saved, 'iceMin'), memo: cellAt(saved, 'memo') };
+    const touched = { note: draft?.note != null, iceMin: draft?.iceMin != null, memo: draft?.memo != null };
     const old = draft && 'base' in draft; // 2026-12-27 첫 판이 남긴 초안: 시각이 하루에 하나
-    const moved = k => saved?.[k] != null && (old ? draft.base !== saved.updatedAt : draft[k === 'note' ? 'noteAt' : 'iceAt'] !== at[k]);
+    const moved = k => saved?.[k] != null && (old ? draft.base !== saved.updatedAt : draft[AT[k]] !== at[k]);
     const note = !touched.note ? saved?.note : moved('note') ? [...new Set([saved.note, draft.note])].filter(Boolean).join('\n\n') : draft.note;
     if (touched.iceMin && moved('iceMin')) touched.iceMin = false;
+    if (touched.memo && moved('memo')) touched.memo = false;
+    const memo = (touched.memo ? draft : saved)?.memo ?? '';
     // 빙상 칸이 비었으면 그날 시간표로 미리 채움 — 저장을 눌러야 기록된다(초안에도 안 남김)
     const plan = plannedIce(date, repo.settings());
     const planned = !touched.iceMin && saved?.iceMin == null ? plan : 0;
-    cur = { date, note: note ?? '', iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? planned, plan, planned: planned > 0, touched, at, isDraft: !!draft, onClose };
+    cur = { date, note: note ?? '', memo, iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? planned, plan, planned: planned > 0, touched, at, isDraft: !!draft, onClose };
     error = ''; draftLost = false; warned = false;
     render();
   }
@@ -55,14 +59,14 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
   const guessing = () => cur.planned && !cur.touched.iceMin;
   const patch = (saving = false) => {
     const ice = cur.touched.iceMin || (saving && guessing() && repo.day(cur.date)?.iceMin == null);
-    return { ...(cur.touched.note ? { note: cur.note } : {}), ...(ice ? { iceMin: cur.iceMin } : {}) };
+    return { ...(cur.touched.note ? { note: cur.note } : {}), ...(ice ? { iceMin: cur.iceMin } : {}), ...(cur.touched.memo ? { memo: cur.memo } : {}) };
   };
-  const readNote = () => { cur.note = el.querySelector('textarea')?.value ?? cur.note; };
+  const readNote = () => { cur.note = el.querySelector('textarea')?.value ?? cur.note; cur.memo = el.querySelector('[data-ref="memo"]')?.value ?? cur.memo; };
   let draftLost = false, warned = false; // 초안을 못 남긴 상태 / 그 사실을 닫기 전에 알렸는지
   const keepDraft = () => {
     if (isAdmin()) return;
     warned = false;
-    draftLost = !local.set(DRAFTS, { ...drafts(), [cur.date]: { ...patch(), noteAt: cur.at.note, iceAt: cur.at.iceMin } }).ok;
+    draftLost = !local.set(DRAFTS, { ...drafts(), [cur.date]: { ...patch(), noteAt: cur.at.note, iceAt: cur.at.iceMin, memoAt: cur.at.memo } }).ok;
   };
   const dropDraft = () => { const { [cur.date]: _, ...rest } = drafts(); local.set(DRAFTS, rest); };
 
@@ -79,6 +83,8 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
               <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">${cur.date === today() ? '오늘' : '이날'} ${admin ? '훈련 기록' : '뭐가 잘 됐어?'}</div></div>
             <button data-action="jclose" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
+          ${admin ? (cur.memo ? `<div class="text-lg font-semibold">달력에 보일 짧은 글: ${esc(cur.memo)}</div>` : '') : `<label class="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg short:text-base font-semibold">달력에 보일 짧은 글
+            <input data-ref="memo" type="text" maxlength="${MEMO_MAX * 2}" autocomplete="off" placeholder="${MEMO_MAX}자까지" value="${esc(cur.memo)}" class="flex-1 min-w-[220px] h-12 short:h-10 px-4 rounded-2xl bg-surface2 text-xl short:text-lg font-normal" style="-webkit-user-select:text;user-select:text"></label>`}
           ${admin ? `<div class="min-h-[96px] max-h-[45vh] overflow-y-auto p-4 rounded-2xl bg-surface2 text-xl leading-relaxed whitespace-pre-line">${esc(cur.note) || '<span class="text-muted">아직 일지가 없어요</span>'}</div>` : `<textarea data-ref="note" maxlength="1000" rows="5" placeholder="잘 된 것, 어려웠던 것, 다음에 해 보고 싶은 것" class="w-full short:h-20 p-4 rounded-2xl bg-surface2 text-xl leading-relaxed" style="-webkit-user-select:text;user-select:text">${esc(cur.note)}</textarea>
           <div class="text-base short:text-sm text-muted">글 상자를 누르고 키보드의 마이크를 누르면 말로 쓸 수 있어${cur.isDraft ? ' · <b class="text-accent">아직 저장 전인 글이야</b>' : ''}</div>`}
           <div class="flex flex-wrap items-center gap-3"><div class="text-lg font-semibold flex-1 min-w-0 narrow:basis-full">빙상 연습${guessing() ? `<div data-ref="guess" class="text-base short:text-sm font-normal text-muted">${admin ? '시간표대로 채운 시간이에요. 다르면 고쳐 주세요' : '시간표대로 채웠어. 다르면 고쳐 줘'}</div>` : ''}</div>
@@ -100,7 +106,8 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
       close({ saved: iceMin != null, stamped: false }); return;
     }
     const note = cur.note = cur.note.trim();
-    if (!paper && !note && !cur.iceMin && !repo.day(cur.date)) { error = '한 줄만 적어 볼까?'; render(); return; }
+    const memo = cur.memo = cur.memo.trim();
+    if (!paper && !note && !memo && !cur.iceMin && !repo.day(cur.date)) { error = '한 줄만 적어 볼까?'; render(); return; }
     let firstStamp = !!note && !repo.day(cur.date)?.note; // 앱 운동이 없는 날(빙상만)도 일지를 처음 쓰면 도장
     const r = repo.saveDay(cur.date, patch(true), { guess: guessing() });
     if (!r.ok) { error = '저장 공간이 부족해서 저장하지 못했어요. 이 창을 닫지 말고 엄마·아빠에게 보여 줘'; render(); return; }
@@ -112,7 +119,13 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     close({ saved: true, stamped: firstStamp });
   }
 
-  el.addEventListener('input', () => { if (cur) { cur.touched.note = true; readNote(); keepDraft(); } });
+  el.addEventListener('input', e => {
+    if (!cur) return;
+    const t = e.target, isMemo = t?.dataset?.ref === 'memo';
+    // maxlength 는 UTF-16 단위라 글자(코드포인트) 수는 여기서. 한글 조합 중에는 건드리지 않는다
+    if (isMemo && !e.isComposing && [...t.value].length > MEMO_MAX) t.value = [...t.value].slice(0, MEMO_MAX).join('');
+    cur.touched[isMemo ? 'memo' : 'note'] = true; readNote(); keepDraft();
+  });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || !cur) return;

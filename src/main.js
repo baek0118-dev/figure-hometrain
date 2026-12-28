@@ -5,10 +5,13 @@ import { createLocalStore } from './storage/local.js';
 import { createRepo } from './storage/repo.js';
 import { createAudio } from './engine/audio.js';
 import { createWakeLock } from './engine/wakelock.js';
-import { autoTheme, clockOf, isQuietTime } from './domain/modes.js';
+import { createMusic } from './engine/music.js';
+import { createVoice } from './engine/voice.js';
+import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
 import { mountStart } from './ui/screens/start.js';
+import { mountRecords } from './ui/screens/records.js';
 import { mountFamily } from './ui/screens/family.js';
 import { mountMenu } from './ui/screens/menu.js';
 import { mountPlayer } from './ui/screens/player.js';
@@ -87,7 +90,9 @@ const store = createStore({
 const screens = Object.fromEntries([...document.querySelectorAll('[data-screen]')].map(el => [el.dataset.screen, el]));
 
 function applyTheme() {
-  const theme = autoTheme(clockOf(nowDate()), store.get().places, repo.settings());
+  const settings = repo.settings();
+  const { places, screen } = store.get();
+  const theme = themeFor(autoTheme(clockOf(nowDate()), places, settings), screen, settings.theme);
   document.body.dataset.theme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--bg').trim());
 }
@@ -100,7 +105,7 @@ store.subscribe((st, prev) => {
   if (st.screen !== prev.screen) showScreen(st.screen);
   // 운동 중에 다른 기기에서 바뀐 설정·기록은 운동이 끝나고 메뉴로 돌아올 때 반영
   if (prev.screen === 'player' && st.screen !== 'player' && st.plan && planKey() !== plannedFor) rebuildPlan();
-  if (st.places !== prev.places || st.themeTick !== prev.themeTick) applyTheme();
+  if (st.screen !== prev.screen || st.places !== prev.places || st.themeTick !== prev.themeTick) applyTheme();
 });
 
 // 소리가 끊겼으면(화면 잠금 뒤 등) 다음 터치에서 다시 켬
@@ -153,12 +158,16 @@ mountStart(screens.start, {
   onStart: async () => {
     await audio.unlock();
     rebuildPlan();
-    store.set({ screen: 'menu' });
+    store.set({ screen: 'records' });
   },
 });
+mountRecords(screens.records, { store, repo });
 
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
+const music = createMusic({ audio, media });
+Promise.resolve(music.load()).catch(() => {}); // 음악이 없어도 운동은 된다
+const voice = createVoice();
 
 const journal = mountJournal(document.getElementById('journal'), { repo, local, today, isAdmin });
 const review = mountReview(document.getElementById('journal'), { repo, today, weather });
@@ -173,7 +182,8 @@ const evaluate = mountEvaluate(document.getElementById('modal'), {
 });
 
 const player = mountPlayer(screens.player, {
-  store, repo, audio, wake, media, today, speed,
+  store, repo, audio, wake, media, today, speed, music,
+  voice: { start: onNext => { if (local.get('voiceNext')) voice.start(onNext); }, stop: () => voice.stop() },
   onFinish: session => {
     store.set({ lastSession: session, screen: 'menu' });
     evaluate.open(session);
@@ -191,7 +201,7 @@ mountMenu(screens.menu, {
 const coupons = mountCoupons(document.getElementById('journal'), { store, repo, today, sync });
 mountStats(screens.stats, { store, repo, today, journal, coupons, home });
 const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
-mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home });
+mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home, music, voice });
 
 // 공원에서 끝낸 운동의 AI 추천: 앱을 열 때·인터넷이 돌아올 때 처리
 const drainAi = () => coach.drain().then(() => { if (store.get().plan) rebuildPlan(); }).catch(() => {});

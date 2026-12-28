@@ -6,9 +6,10 @@ export const UI = {
   checkpointMs: 4000,      // 요령 한 줄씩 돌아가는 간격
   videoRepeats: 3,         // 참고 영상 구간 반복 횟수
   videoLoadMs: 8000,       // 이 안에 못 읽으면 영상 창 닫고 버튼 숨김
-  wide: { nextH: 140, bigFont: 150, repFont: 110 },  // 가로(아이패드) px
-  tall: { nextH: 130, bigFont: 110, repFont: 64 },  // 세로(휴대폰) px
-  short: { nextH: 84, bigFont: 84, repFont: 44 },  // 휴대폰 가로(낮은 가로 화면) px
+  // lineFont = 조심할 점 한 줄(화면에서 가장 큰 글자). 숫자는 그보다 작되 2m 에서 읽히게 64px 이상
+  wide: { nextH: 120, lineFont: 84, bigFont: 68, repFont: 64 },  // 가로(아이패드) px
+  tall: { nextH: 120, lineFont: 76, bigFont: 64, repFont: 64 },  // 세로(휴대폰) px
+  short: { nextH: 64, lineFont: 66, bigFont: 64, repFont: 64 },  // 휴대폰 가로(낮은 가로 화면) px
 };
 
 // 인형 재생 시간 배수(1 = 실제 박자). 준비·휴식에는 천천히 보여 주고, 운동 중에는 실제 박자로 같이 센다. 🐢 는 언제나 1/4.

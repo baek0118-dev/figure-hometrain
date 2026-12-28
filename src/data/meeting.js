@@ -14,12 +14,9 @@ export const sceneOf = (id, k) => SCENE_BY[id]?.[k] ?? SCENE_OF[id];
 export const FEATURE_MAX = 3;
 // 지금 앱에 없는 것만 둔다. 앱에 만들어지면 여기서 뺀다.
 export const FEATURES = [
-  { id: 'music', scene: 'play', name: '내가 고른 음악 틀기', desc: '운동할 때 좋아하는 음악이 나와요.' },
-  { id: 'voice', scene: 'next', name: '말로 넘기기', desc: '멀리서 "다음"이라고 말하면 넘어가요.' },
   { id: 'myset', scene: 'today', name: '내 운동 묶음 만들기', desc: '좋아하는 동작을 모아 이름을 붙여요.' },
   { id: 'dday', scene: 'home', name: '기다리는 날까지 며칠', desc: '중요한 날을 적으면 남은 날을 세 줘요.' },
   { id: 'duo', scene: 'play', name: '둘이 번갈아 하기', desc: '가족과 한 동작씩 차례로 해요.' },
-  { id: 'month', scene: 'finish', name: '한 달 동안 달라진 점', desc: '늘어난 기록을 그래프로 보여 줘요.' },
 ];
 
 export const SAY_EXAMPLES = {
