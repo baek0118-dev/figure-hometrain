@@ -46,12 +46,11 @@ const AFTER_REST_SEC = 15;
 export function compileSession(items) {
   return items.flatMap((item, i) => {
     const steps = compileItem(item, { prepSec: item.prepSec ?? defaultPrep(items, i), itemIndex: i });
-    // 시간 재는 동작은 끝나고 쉰 뒤 다음으로(마지막 동작 제외)
-    if (byId(item.exerciseId)?.mode !== 'reps' && i < items.length - 1) {
-      const { exerciseId, block, itemIndex, sets } = steps[0];
-      steps.push({ exerciseId, block, itemIndex, sets, kind: 'rest', set: item.sets, side: null, after: true, durationSec: item.restSec || AFTER_REST_SEC });
-    }
-    return steps;
+    const prev = items[i - 1];
+    if (!prev) return steps;
+    // 동작 사이는 앞 동작의 쉬기 + 다음 동작의 준비를 한 번에(횟수 동작은 스스로 끝내서 준비만). 보이는 건 다음 동작
+    const rest = byId(prev.exerciseId)?.mode === 'reps' ? 0 : prev.restSec || AFTER_REST_SEC;
+    return [{ ...steps[0], kind: 'rest', between: true, durationSec: steps[0].durationSec + rest }, ...steps.slice(1)];
   });
 }
 

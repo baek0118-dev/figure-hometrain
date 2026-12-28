@@ -27,8 +27,15 @@ export function repDisplay({ count, target }) {
 // 요령 n 줄 중 지금 보일 줄
 export const checkpointAt = (elapsedMs, n) => (n > 0 ? Math.floor(elapsedMs / UI.checkpointMs) % n : 0);
 
-// 영상 버튼은 준비 시간에만, 영상이 있고 인터넷이 되고 이번에 고장 나지 않았을 때
-export const showVideoButton = ({ kind, video, online, broken }) => kind === 'prep' && !!video && online && !broken;
+// 운동 화면의 세 모습: 운동 / 쉬어요 / 곧 시작해요(쉬기 마지막 5초, 첫 준비, 반대쪽 바꾸기)
+export const READY_SEC = 5;
+export function phaseOf({ kind }, remainingSec) {
+  if (kind === 'work') return 'work';
+  return kind === 'rest' && remainingSec > READY_SEC ? 'rest' : 'soon';
+}
+
+// 영상 버튼은 준비·쉬는 시간에만, 영상이 있고 인터넷이 되고 이번에 고장 나지 않았을 때
+export const showVideoButton = ({ kind, video, online, broken }) => (kind === 'prep' || kind === 'rest') && !!video && online && !broken;
 
 // 구간이 n 번째로 끝났을 때
 export const videoAfterEnd = plays => (plays < UI.videoRepeats ? 'replay' : 'stop');

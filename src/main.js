@@ -10,7 +10,9 @@ import { createVoice } from './engine/voice.js';
 import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
+import { buildPicks, choosePick } from './domain/picks.js';
 import { mountStart } from './ui/screens/start.js';
+import { keepText } from './ui/sync-text.js';
 import { mountRecords } from './ui/screens/records.js';
 import { mountFamily } from './ui/screens/family.js';
 import { mountMenu } from './ui/screens/menu.js';
@@ -43,8 +45,9 @@ const today = () => localDate(nowDate());
 const sandbox = params.get('sandbox') === '1';
 const local = createLocalStore(globalThis.localStorage, sandbox ? { prefix: 'yuha-test.' } : {});
 if (sandbox) document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;right:6px;bottom:6px;z-index:99;padding:2px 8px;border-radius:8px;background:#7e22ce;color:#fff;font:700 13px sans-serif;pointer-events:none">🧪 시험 모드</div>');
+let savedAt = 0; // 이 기기에서 마지막으로 저장한 때
 let syncSoon = null; // 저장이 이어지면 마지막 것 2초 뒤에 한 번만 맞춤
-const repo = createRepo(local, { onWrite: () => { clearTimeout(syncSoon); syncSoon = setTimeout(() => sync?.auto(), 2000); } });
+const repo = createRepo(local, { onWrite: () => { savedAt = Date.now(); clearTimeout(syncSoon); syncSoon = setTimeout(() => sync?.auto(), 2000); } });
 const backup = createBackup({ repo, today });
 const audio = createAudio();
 const wake = createWakeLock();
@@ -80,21 +83,24 @@ const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ chan
   if (planKey() !== plannedFor && st.plan && st.screen !== 'player') rebuildPlan();
   else if (st.plan) syncWeather(); // 동네만 바뀌면 메뉴는 그대로, 날씨 알림만 새로
 } });
+const keep = () => keepText({ signedIn: !!sync && cloud.signedIn(), savedAt, ...sync?.status() });
 const syncIfVisible = () => { if (document.visibilityState === 'visible') sync?.auto(); };
 
 const store = createStore({
   screen: isAdmin() ? 'family' : 'start', places: repo.settings().places, short: null,
-  plan: null, removed: [], libTab: 'jump', restDismissed: false, useRule: false, aiAvailable: false, restStretch: false,
+  plan: null, removed: [], libTab: 'jump', restDismissed: false, picks: [], pick: null, restStretch: false,
 });
 
 const screens = Object.fromEntries([...document.querySelectorAll('[data-screen]')].map(el => [el.dataset.screen, el]));
 
+let playPhase; // 운동 화면의 모습(work·rest·soon). 운동 중이 아니면 undefined
 function applyTheme() {
   const settings = repo.settings();
   const { places, screen } = store.get();
-  const theme = themeFor(autoTheme(clockOf(nowDate()), places, settings), screen, settings.theme);
+  const theme = themeFor(autoTheme(clockOf(nowDate()), places, settings), screen, settings.theme, playPhase);
   document.body.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--bg').trim());
+  if (playPhase) document.body.dataset.phase = playPhase; else delete document.body.dataset.phase;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(document.body).backgroundColor);
 }
 
 function showScreen(name) {
@@ -118,22 +124,28 @@ function rebuildPlan() {
   if (store.get().flagsDate !== today()) {
     // 일요일 점검에서 정한 오늘 장소를 미리 고름 (메뉴에서 바꿀 수 있음)
     const planned = repo.settings().weeks?.[weekStartOf(today())]?.days?.[today()];
-    store.set({ flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false,
+    const saved = local.get('pick'); // 고른 추천 카드도 그날만
+    store.set({ pick: saved?.date === today() ? { id: saved.id } : null, flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false,
       weather: null, weatherDismissed: false, ...(planned ? { places: [planned.place] } : {}) });
   }
   syncWeather();
   const { places, short, restStretch } = store.get();
   const settings = repo.settings();
   plannedFor = planKey();
-  const plan = buildRulePlan({
+  const args = {
     date: today(), places,
     quiet: isQuietTime(clockOf(nowDate()), places, settings),
     history: repo.sessions(), progress: repo.progress(), settings,
     maxTotalSec: short ?? null, restStretch,
-  });
-  // AI 추천이 있으면(그리고 '규칙 추천으로 보기'가 아니면) 지금 조건으로 안전 검사 후 사용
+  };
+  const plan = buildRulePlan(args);
+  // AI 추천이 있으면 첫 카드로. 지금 조건으로 안전 검사 후 사용
   const aiPlan = coach.planFor({ date: plan.date, places, quiet: plan.quiet, history: repo.sessions(), progress: repo.progress(), settings, rulePlan: plan });
-  store.set({ plan: aiPlan && !store.get().useRule ? aiPlan : plan, aiAvailable: !!aiPlan, removed: [] });
+  const picks = buildPicks(args, plan, aiPlan);
+  const now = store.get();
+  // 다른 기기 기록이 들어와 다시 짜도 내용이 같으면 옮긴 순서를 그대로 둠
+  const chosen = choosePick(picks.length ? picks : [{ id: 'base', plan: aiPlan ?? plan }], { ...now.pick, plan: now.plan, removed: now.removed });
+  store.set({ picks, pick: { id: chosen.id, source: chosen.source }, plan: chosen.plan, removed: chosen.removed });
 }
 
 // 날짜가 바뀌거나 동네를 새로 고르면(다른 기기에서도) 그날 예보를 다시 받음
@@ -176,12 +188,13 @@ const appVersion = () => fetch('sw.js').then(r => r.text()).then(t => t.match(/V
 const opinions = mountRequests(document.getElementById('journal'), { repo, today, isAdmin, version: appVersion });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
-  repo, backup, journal,
+  repo, backup, keep, journal,
   onEvaluated: session => { coach.afterSession(session).then(r => store.set({ aiStatus: r.status })).catch(() => {}); },
   onDone: () => { rebuildPlan(); store.set({ screen: 'stats' }); },
 });
 
 const player = mountPlayer(screens.player, {
+  onPhase: p => { playPhase = p; applyTheme(); },
   store, repo, audio, wake, media, today, speed, music,
   voice: { start: onNext => { if (local.get('voiceNext')) voice.start(onNext); }, stop: () => voice.stop() },
   onFinish: session => {
@@ -191,7 +204,12 @@ const player = mountPlayer(screens.player, {
 });
 
 mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, journal, review, opinions, home,
+  store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, home,
+  onPick: id => {
+    local.set('pick', { date: today(), id });
+    store.set({ pick: { id } }); // source 가 없으니 추천 순서로 새로 짬
+    rebuildPlan();
+  },
   onStart: () => {
     store.set({ screen: 'player' });
     player.begin(store.get().plan);
@@ -202,6 +220,8 @@ const coupons = mountCoupons(document.getElementById('journal'), { store, repo, 
 mountStats(screens.stats, { store, repo, today, journal, coupons, home });
 const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
 mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home, music, voice });
+
+store.subscribe((st, prev) => { if (st.syncTick !== prev.syncTick) evaluate.refreshKeep(); });
 
 // 공원에서 끝낸 운동의 AI 추천: 앱을 열 때·인터넷이 돌아올 때 처리
 const drainAi = () => coach.drain().then(() => { if (store.get().plan) rebuildPlan(); }).catch(() => {});

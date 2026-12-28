@@ -8,16 +8,15 @@ import { cueFor } from '../../engine/cues.js';
 import { STICKMAN_CSS } from '../components/stickman.js';
 import { createFigure } from '../components/figure.js';
 import { openVideo } from '../components/videobox.js';
-import { UI, motionFactor, repDisplay, checkpointAt, showVideoButton } from '../uiconfig.js';
+import { UI, motionFactor, repDisplay, checkpointAt, showVideoButton, phaseOf } from '../uiconfig.js';
 import { storyFor } from '../../data/stories.js';
 import { esc } from '../format.js';
 import { icon } from '../icons.js';
 
 const PHASE = {
-  prep: { label: '준비해요', color: 'var(--prep)', on: 'var(--on-prep)' },
-  work: { label: '같이 해요', color: 'var(--work)', on: 'var(--on-phase)' },
-  rest: { label: '숨 골라요', color: 'var(--rest)', on: 'var(--on-phase)' },
-  switch: { label: '바꿔요', color: 'var(--switch)', on: 'var(--on-phase)' },
+  work: { label: '운동해요', color: 'var(--work)', on: 'var(--on-phase)', next: '다 했어요' },
+  rest: { label: '쉬어요', color: 'var(--rest)', on: 'var(--on-phase)', next: '바로 시작' },
+  soon: { label: '곧 시작해요', color: 'var(--prep)', on: 'var(--on-prep)', next: '바로 시작' },
 };
 const QUIT_HOLD_MS = 1000;
 const REPS_NUDGE_SEC = 120;
@@ -36,6 +35,10 @@ const LAYOUT_CSS = `
   .pl-big { font-size: ${UI.wide.bigFont}px; font-weight: 700; letter-spacing: -0.05em; } .pl-big.is-reps { font-size: ${UI.wide.repFont}px; }
   .pl-big em { font-style: normal; font-weight: 500; color: var(--muted); font-size: .55em; letter-spacing: -0.02em; margin-left: .08em; }
   .pl-next { height: ${UI.wide.nextH}px; }
+  /* 쉬어요: 남은 시간이 크게, 다음 동작 그림은 작게 */
+  [data-phase="rest"] .pl-main { grid-template-columns: 2fr 3fr; grid-template-areas: "title title" "line line" "side stage"; }
+  [data-phase="rest"] .pl-num { max-width: 520px; }
+  [data-phase="rest"] .pl-big { font-size: 120px; }
   @media (orientation: portrait) {
     .pl-main { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: "title" "line" "stage" "side"; padding: 4px 12px 0; }
     .pl-line { font-size: clamp(66px, 9.5vw, ${UI.tall.lineFont}px); }
@@ -44,6 +47,9 @@ const LAYOUT_CSS = `
     .pl-num { max-width: 240px; }
     .pl-big { font-size: ${UI.tall.bigFont}px; } .pl-big.is-reps { font-size: ${UI.tall.repFont}px; }
     .pl-next { height: ${UI.tall.nextH}px; }
+    [data-phase="rest"] .pl-main { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr 1fr; grid-template-areas: "title" "line" "side" "stage"; }
+    [data-phase="rest"] .pl-num { max-width: 360px; }
+    [data-phase="rest"] .pl-big { font-size: 96px; }
   }
   /* 휴대폰 가로(낮은 가로 화면): 한 줄은 위에 전체 폭, 동작 이름은 숫자 위로 */
   @media (orientation: landscape) and (max-height: 520px) {
@@ -54,14 +60,16 @@ const LAYOUT_CSS = `
     .pl-num { height: 100%; width: auto; max-width: 100%; }
     .pl-big { font-size: ${UI.short.bigFont}px; } .pl-big.is-reps { font-size: ${UI.short.repFont}px; }
     .pl-next { height: ${UI.short.nextH}px; }
+    [data-phase="rest"] .pl-main { grid-template-columns: 1fr 1fr; grid-template-areas: "line line" "side title" "side stage"; }
+    [data-phase="rest"] .pl-big { font-size: 72px; }
   }`;
 
 // 두 기기가 같은 날 만든 기록이 같은 번호가 되지 않게
 const randomTail = () => Math.random().toString(36).slice(2, 8);
 
-export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish, music, voice }) {
+export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish, onPhase, music, voice }) {
   let timer = null, steps = [], ticker = null, session = null, figure = null;
-  let lastShownSec = null, lastIndex = -1, videoUrl = null, quitTimer = null, bannerUntil = 0;
+  let lastShownSec = null, lastIndex = -1, phase = null, videoUrl = null, quitTimer = null, bannerUntil = 0;
   let clipToken = 0;
   let slow = false, reps = 0, figKey = '', stepShownAt = 0, shownCheck = -1, videoOpen = false;
   const brokenVideos = new Set();
@@ -106,7 +114,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     <div class="shrink-0 px-6 pt-4 pb-6 portrait:px-3 portrait:pt-3 portrait:pb-3 short:px-2 short:pt-2 short:pb-2">
       <button data-action="next" class="pl-next relative w-full rounded-[28px] bg-ink text-bg flex items-center justify-center gap-5 portrait:flex-col portrait:gap-1 active:scale-[.99] transition-transform">
         <div class="flex items-center gap-4 portrait:gap-3">
-          <div class="text-[44px] portrait:text-[38px] short:text-[30px] font-bold tracking-tight leading-none">다 했어요</div>
+          <div class="text-[44px] portrait:text-[38px] short:text-[30px] font-bold tracking-tight leading-none" data-ref="nextT">다 했어요</div>
           <div class="text-xl short:text-base font-bold tracking-[.14em] opacity-60">NEXT</div>
           <div class="text-[36px] short:text-[26px] leading-none flex">${icon('arrowRight')}</div>
         </div>
@@ -221,7 +229,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
 
   // 쉬는 동안은 이야기 한 줄, 그 밖에는 조심할 점 한 줄
   function renderCheck(ex, st) {
-    const rest = st.step.kind === 'rest';
+    const rest = phase === 'rest';
     const k = rest ? `s${st.index}` : checkpointAt(performance.now() - stepShownAt, ex.checkpoints.length);
     if (k === shownCheck) return;
     shownCheck = k;
@@ -234,31 +242,48 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     btn('video').classList.toggle('hidden', videoOpen || clipOn || !showVideoButton({ kind: s.kind, video: v, online: online(), broken: brokenVideos.has(s.exerciseId) }));
   }
 
+  // 모습 바꾸기: 바탕색(테마)·배치·큰 단추 글
+  function setPhase(p) {
+    phase = p;
+    el.dataset.phase = p;
+    onPhase?.(p);
+    figure?.setTheme(document.body.dataset.theme);
+    window.dispatchEvent(new Event('resize')); // 그림 칸 크기가 바뀌어 3D 그림도 다시 맞춤
+    stepShownAt = performance.now(); shownCheck = -1;
+    $('nextT').textContent = PHASE[p].next;
+  }
+
   function renderStep(st) {
     const s = st.step;
     const ex = byId(s.exerciseId);
-    if (st.index !== lastIndex) {
+    const p = phaseOf(s, st.remainingSec);
+    const phaseChanged = p !== phase;
+    if (phaseChanged) setPhase(p);
+    const stepChanged = st.index !== lastIndex;
+    if (stepChanged) {
       const exChanged = lastIndex < 0 || steps[lastIndex]?.itemIndex !== s.itemIndex;
       lastIndex = st.index;
       if (exChanged) {
         slow = false; // 동작이 바뀌면 기본 속도로
-        stepShownAt = performance.now(); shownCheck = -1;
         showClip(s.exerciseId).then(on => { if (on === null) return; setSlowBtn(); if (!on) playFigure(); });
       }
-      const nn = nextName(st.index);
-      $('name').textContent = s.after ? '다 했어요, 쉬어요' : ex.name;
-      $('next').textContent = !nn ? '마지막 동작이에요' : s.after ? `이제 ${nn} 할 차례예요` : `다음 · ${nn}`;
-      const ph = PHASE[s.kind];
-      const phaseEl = $('phase');
-      // 색 글자는 흰 바탕에서 안 보여서(준비 주황 2:1) 색 칩 + 대비 글자로
-      phaseEl.style.background = ph.color; phaseEl.style.color = ph.on;
-      phaseEl.textContent = s.kind === 'prep' ? (s.block === 'main' ? ph.label : s.block === 'warmup' ? '몸을 풀어요' : '마무리해요') : ph.label;
       $('side').textContent = s.side === 'L' ? '왼쪽' : s.side === 'R' ? '오른쪽' : s.kind === 'switch' ? '반대쪽도 해요' : '';
-      $('setinfo').textContent = s.sets > 1 && !s.after ? `세트 ${s.set} / ${s.sets}` : '';
+      const set = s.kind === 'rest' && !s.between ? s.set + 1 : s.set; // 세트 사이 쉬기에는 곧 할 세트
+      $('setinfo').textContent = s.sets > 1 ? `세트 ${set} / ${s.sets}` : '';
       $('nudge').style.opacity = '0';
       lastShownSec = null;
       setSlowBtn();
       if (!exChanged) playFigure();
+    }
+    if (stepChanged || phaseChanged) {
+      const ph = PHASE[p];
+      const phaseEl = $('phase');
+      // 색 글자는 흰 바탕에서 안 보여서(준비 주황 2:1) 색 칩 + 대비 글자로
+      phaseEl.style.background = ph.color; phaseEl.style.color = ph.on;
+      phaseEl.textContent = ph.label;
+      $('name').textContent = p === 'rest' ? `다음은 ${ex.name}` : ex.name;
+      const nn = nextName(st.index);
+      $('next').textContent = p !== 'work' ? '' : nn ? `다음 · ${nn}` : '마지막 동작이에요';
     }
     renderCheck(ex, st);
     renderVideoBtn(s);
@@ -336,6 +361,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     clearInterval(ticker);
     timer = null;
     figure?.stop();
+    phase = null; onPhase?.();
     music?.stop(); voice?.stop();
     $('videohost').innerHTML = ''; videoOpen = false;
     wake.release();
@@ -353,7 +379,6 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
       banner('이 기기에서는 3D 대신 막대 그림으로 보여 줄게요');
       figKey = ''; lastShownSec = null; showBig(); // '0 / N' 대신 'N회'
     } });
-    figure.setTheme(document.body.dataset.theme);
     audio.setQuiet(!!plan.quiet); // 아파트 야간: 소리 0.6배
     timer = createTimer(steps, { now, secPerRep: id => byId(id)?.secPerRep ?? 3 });
     $('paused').classList.add('hidden');

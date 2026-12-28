@@ -51,7 +51,7 @@ function fromDocs(docs) {
 // onChange({ changed: 기록이 바뀜, state, role }) — 상태가 바뀔 때마다
 export function createSync({ repo, local, cloud, now = () => Date.now(), onChange = () => {} }) {
   let coupons = null; // 'ok' | 'pending'(서버가 쿠폰 문서를 아직 안 받음)
-  let state = 'off', okAt = null, fullAt = null, running = null, again = false, roleChecked = null;
+  let state = 'off', okAt = null, okFrom = null, fullAt = null, running = null, again = false, roleChecked = null;
 
   const tell = (next, changed = false) => { state = next; onChange({ changed, state, role: cloud.account()?.role ?? null }); };
 
@@ -100,11 +100,12 @@ export function createSync({ repo, local, cloud, now = () => Date.now(), onChang
 
   async function runOnce() {
     if (!cloud.signedIn()) return tell(cloud.account() ? 'signedOut' : 'off');
+    const began = now(); // 이 뒤에 저장한 것은 이번에 올라갔다고 치지 않는다
     tell('syncing');
     for (let i = 0; i < TRIES; i++) {
       try {
         const end = await once(i > 0); // 겹쳤으면 처음부터 다시 받아 합친다
-        if (end === 'ok') okAt = now();
+        if (end === 'ok') { okAt = now(); okFrom = began; }
         fullAt = end === 'full' ? now() : null;
         return tell(end);
       } catch (e) {
@@ -129,7 +130,7 @@ export function createSync({ repo, local, cloud, now = () => Date.now(), onChang
   // 저절로 부르는 것(열 때·저장 뒤·1분마다)
   const auto = () => (fullAt != null && now() - fullAt < FULL_REST_MS ? Promise.resolve() : run());
 
-  function signOut() { cloud.signOut(); local.remove(STATE); coupons = null; tell('off'); }
+  function signOut() { cloud.signOut(); local.remove(STATE); coupons = null; okFrom = null; tell('off'); }
 
-  return { run, auto, signOut, status: () => ({ state, okAt, coupons }) };
+  return { run, auto, signOut, status: () => ({ state, okAt, okFrom, coupons }) };
 }

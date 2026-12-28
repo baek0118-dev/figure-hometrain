@@ -17,7 +17,7 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal, review, opinions, onStart, home = () => 'menu' }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, onPick, onStart, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -32,7 +32,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   function header(st) {
     const stage = stageFor(today());
     const placeBtn = p => `<button data-action="place" data-place="${p}" class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base ${st.places.includes(p) ? 'on' : ''}">${PLACE_KO[p]}</button>`;
-    const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
+    const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" ${st.pick?.id === 'light' ? 'disabled' : ''} class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
     return `
       <header class="shrink-0 px-7 portrait:px-4 short:px-3 pt-4 pb-2 short:py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
         <div class="mr-auto min-w-0">
@@ -41,7 +41,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
           ${stage ? `<div class="text-base short:text-sm text-muted truncate">${stage.n}단계 ${stage.name} · 이번 달 목표: ${stage.goal}</div>` : ''}
         </div>
         <div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
-        <div class="seg">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
+        <div class="seg ${st.pick?.id === 'light' ? 'opacity-40' : ''}">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
       </header>`;
   }
 
@@ -55,6 +55,18 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   }
 
   const shell = (main, after = '') => `${trailDeco}<div class="flex-1 min-h-0 flex"><div class="flex-1 min-w-0 flex flex-col">${main}</div>${sideIndex()}</div>${after}`;
+
+  // 오늘의 추천: 기분에 따라 하나 고름. 순서는 아래에서 끌어 옮김
+  function pickCards(st) {
+    if (!st.picks.length || st.plan.stretchOnly) return '';
+    const sub = p => (p.id === 'light' ? '강한 착지 없이' : [...new Set(p.plan.items.filter(i => i.block === 'main').map(i => CAT_KO[byId(i.exerciseId).category]))].slice(0, 2).join(' · '));
+    return `<div class="shrink-0 grid grid-flow-col auto-cols-fr gap-2.5 portrait:gap-2" role="group" aria-label="오늘의 추천">${st.picks.map(p => {
+      const on = p.id === st.pick?.id;
+      return `<button data-action="pick" data-pick="${p.id}" aria-pressed="${on}" class="min-w-0 min-h-[64px] short:min-h-[48px] rounded-2xl px-4 portrait:px-3 py-2.5 short:py-1.5 text-left ${on ? 'bg-accent text-onphase' : 'bg-surface ring-1 ring-[color:var(--line)]'}">
+        <span class="block text-lg portrait:text-base short:text-base font-bold leading-tight break-keep">${p.title}</span>
+        <span class="block text-sm font-semibold nums ${on ? '' : 'text-muted'}">${minutes(p.plan.totalSec)}분<span class="narrow:hidden"> · ${sub(p)}</span></span></button>`;
+    }).join('')}</div>`;
+  }
 
   function badges(plan) {
     const b = [];
@@ -82,7 +94,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
     if (st.updateReady) {
       cards.push(`<button data-action="update" class="w-full rounded-2xl px-5 py-3 bg-accent text-onphase text-left text-lg font-bold flex items-center gap-3">${icon('sparkle')}새 버전이 있어요 — 눌러서 새로고침</button>`);
     }
-    if (backupDue() && !st.backupDismissed) {
+    if (keep().button && backupDue() && !st.backupDismissed) {
       cards.push(notice('이번 주 기록을 클라우드에 보관해 둘까?' + ` <span class="text-muted font-medium">${esc(BACKUP_HINT)}</span>`, small('backup', '보관하기', true) + small('backupLater', '다음에')));
     }
     // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
@@ -227,9 +239,9 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
           ${stat(`${plan.jumpContacts}<span class="text-muted font-semibold">/${plan.contactLimit ?? 60}</span>`, '착지')}
           <div class="flex-1"></div>
           <div class="flex items-center gap-2 flex-wrap">${badges(plan)}
-            ${over ? '<button data-action="trim" class="h-10 px-4 rounded-xl bg-prep text-onprep text-base font-bold">50분 넘어요 · 세트 줄일까?</button>' : ''}
-            ${st.aiAvailable ? `<button data-action="toggleAi" class="h-10 px-4 rounded-xl bg-surface2 text-base font-semibold">${st.useRule ? 'AI 추천 보기' : '규칙 추천 보기'}</button>` : ''}</div>
+            ${over ? '<button data-action="trim" class="h-10 px-4 rounded-xl bg-prep text-onprep text-base font-bold">50분 넘어요 · 세트 줄일까?</button>' : ''}</div>
         </div>
+        ${pickCards(st)}
         ${plan.aiMeta?.focus ? `<div class="text-lg font-semibold text-muted shrink-0">이번 주 초점 · ${esc(plan.aiMeta.focus)}</div>` : ''}
         ${tops ? `<div class="shrink-0 flex flex-col gap-2">${tops}</div>` : ''}
         ${plan.tooLate ? '<div class="shrink-0 text-xl font-semibold">오늘은 푹 자는 것도 훈련이야. 스트레칭만 하고 자자!</div>' : ''}
@@ -350,7 +362,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
       case 'restBack': store.set({ restStretch: false }); rebuildPlan(); break;
       case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;
       case 'backupLater': store.set({ backupDismissed: true }); break;
-      case 'toggleAi': editSlot = null; store.set({ useRule: !st.useRule }); rebuildPlan(); break;
+      case 'pick': editSlot = null; onPick(b.dataset.pick); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'opinions': opinions.open(); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
@@ -366,7 +378,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, journal
   });
 
   store.subscribe((st, prev) => {
-    if (st.screen === 'menu' && (st.plan !== prev.plan || st.places !== prev.places ||
+    if (st.screen === 'menu' && (st.plan !== prev.plan || st.picks !== prev.picks || st.pick !== prev.pick || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
       st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
       st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();

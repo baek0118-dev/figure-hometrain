@@ -74,6 +74,9 @@
       --cat-jump: #0050d0; --cat-spin: #6b00c9; --cat-balance: #007a3d; --cat-flex: #c84b00;
     }
 
+    /* 운동 화면 '곧 시작해요': 바탕 전체를 따뜻한 색으로 */
+    body[data-phase="soon"] { --bg: color-mix(in srgb, var(--prep) 38%, var(--surface)); }
+
     /* 화면 고정 — 설계 §3.5: 100dvh, 탄성 스크롤·더블탭 확대·길게 눌러 메뉴 막기 */
     html, body {
       position: fixed; inset: 0; height: 100dvh; width: 100vw; margin: 0;

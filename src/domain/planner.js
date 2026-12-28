@@ -231,8 +231,17 @@ function effectiveMode(progress, history, date) {
 export const planKeyOf = ({ growthSpurt, iceWed, gymJump }, sessions) =>
   stableJson([growthSpurt, iceWed, !!gymJump, sessions.map(({ stamp, journalChecked, updatedAt, ...s }) => s)]);
 
+// 추천 카드(picks.js)의 변형. balance·spin 은 중심 블록을 그 종류로 바꿈(원래 중심은 빠짐 — 자리만 맞바꾸면 같은 동작이 순서만 달라짐), light 는 점프 블록 없이
+function variantSlots(slots, variant) {
+  if (variant === 'light') return slots.filter(s => s.category !== 'jump');
+  if (!variant || !slots.length) return slots;
+  const at = Math.max(0, slots.findIndex(s => s.focus));
+  return slots.map((s, k) => (k === at ? { ...s, category: variant, prefer: [], fixed: undefined, only: undefined } : s))
+    .filter((s, k) => k === at || s.category !== variant);
+}
+
 export function buildRulePlan(args) {
-  const { date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false } = args;
+  const { date, places = ['home'], quiet = false, history = [], progress = emptyProgress(), settings = {}, maxTotalSec = null, restStretch = false, variant = null } = args;
   const day = dayPlan(date, settings); // 2027-01-01 부터 빙상 일정에 맞춘 요일표, 그 전은 null
   const cut = day ? { noJump: !!day.noJump, half: false } : weekCut(date, settings); // 옛 요일표 날도 점검의 줄이기를 따름
   // 옛 요일표 날의 '절반': 새 요일표(capSec/2)처럼 평소 메뉴 시간의 절반을 상한으로. '오늘은 짧게'와 겹치면 더 작은 쪽
@@ -258,7 +267,7 @@ export function buildRulePlan(args) {
       slots: [], notes, restSuggested: false, contactLimit, items, ...jumpTable,
     });
   }
-  let slots = tpl.slots.map(s => ({ ...s }));
+  let slots = variantSlots(tpl.slots.map(s => ({ ...s })), variant);
 
   // "오늘은 짧게"(엄마가 직접 고름, 시간으로 자동 판단 안 함 — 사용자 결정 1011): full → short(짧은 웜업·쿨다운) → mini(블록 하나) → tooLate(스트레칭만)
   const limit = Math.min(maxTotalSec ?? Infinity, day?.capSec ?? Infinity);
@@ -283,7 +292,7 @@ export function buildRulePlan(args) {
   }
 
   // 점프 블록 대체: 회복 모드 또는 안전 규칙. 이날은 다른 블록의 강한 착지도 뺀다.
-  const noImpact = mode === 'recovery' || !!day?.noImpact || cut.noJump || NO_IMPACT_DATES.includes(date) || jumpBlocked(history, date);
+  const noImpact = mode === 'recovery' || !!day?.noImpact || cut.noJump || NO_IMPACT_DATES.includes(date) || jumpBlocked(history, date) || variant === 'light';
   if (mode === 'recovery') notes.push('recovery');
   if (noImpact && slots.some(s => s.category === 'jump' && !s.only)) {
     slots = slots.map(s => {

@@ -1,12 +1,12 @@
 // 소리 정의와 타이머 이벤트 → 소리 매핑 — 설계 §3.3. 파일 없이 오실레이터로 만든다(오프라인·용량 0).
 // note = { freq(Hz), at(시작 초), dur(초), type(oscillator), gain(0~1) }
 
-const n = (freq, at, dur, type = 'square', gain = 0.5) => ({ freq, at, dur, type, gain });
+const n = (freq, at, dur, type = 'sine', gain = 0.5) => ({ freq, at, dur, type, gain });
 const C5 = 523.25, E5 = 659.25, G5 = 783.99, C6 = 1046.5, G4 = 392;
 
 export const CUES = {
-  count: [n(880, 0, 0.12)],                                     // 3·2·1
-  go: [n(1320, 0, 0.35)],                                       // 운동 시작
+  count: [n(C5, 0, 0.18, 'sine', 0.45)],                        // 3·2·1
+  go: [n(G5, 0, 0.45, 'sine', 0.55)],                           // 운동 시작
   rest: [n(660, 0, 0.18, 'sine', 0.6), n(523.25, 0.2, 0.25, 'sine', 0.6)], // 휴식 (내려가는 두 음)
   switch: [n(988, 0, 0.12, 'triangle'), n(988, 0.18, 0.12, 'triangle')],  // 반대쪽
   setDone: [n(C5, 0, 0.12, 'triangle', 0.7), n(E5, 0.12, 0.12, 'triangle', 0.7), n(G5, 0.24, 0.25, 'triangle', 0.7)],

@@ -22,10 +22,10 @@ export function autoTheme({ hour }, places, settings = {}) {
   return isNight(hour, NIGHT_THEME_FROM) ? 'night' : 'day';
 }
 
-// 평소는 낮 색, 운동 화면만 밤 색(아이가 정한 디자인 light D). 직접 고른 테마와 야외 햇빛 테마는 그대로 이긴다.
-export function themeFor(auto, screen, setting) {
+// 평소는 낮 색, 운동하는 동안만 밤 색(아이가 정한 디자인 light D). 쉬는 동안(phase rest·soon)은 밝게. 직접 고른 테마와 야외 햇빛 테마는 그대로 이긴다.
+export function themeFor(auto, screen, setting, phase = 'work') {
   if ((setting && setting !== 'auto') || auto === 'outdoor') return auto;
-  return screen === 'player' ? 'night' : 'day';
+  return screen === 'player' && phase === 'work' ? 'night' : 'day';
 }
 
 export const clockOf = (d = new Date()) => ({ hour: d.getHours(), minute: d.getMinutes() });

@@ -55,10 +55,11 @@ export function createAudio({ win = globalThis } = {}) {
       const g = ctx.createGain();
       osc.type = nt.type;
       osc.frequency.value = nt.freq;
-      // 딸깍 소리 없게 짧은 페이드
+      // 부드럽게 켜지고 여운을 남기며 꺼진다 (아주 짧은 소리는 길이에 맞춰 줄인다)
+      const attack = Math.min(0.02, nt.dur / 4), release = Math.min(0.15, nt.dur / 2);
       g.gain.setValueAtTime(0, t0 + nt.at);
-      g.gain.linearRampToValueAtTime(nt.gain, t0 + nt.at + 0.01);
-      g.gain.setValueAtTime(nt.gain, t0 + nt.at + nt.dur - 0.03);
+      g.gain.linearRampToValueAtTime(nt.gain, t0 + nt.at + attack);
+      g.gain.setValueAtTime(nt.gain, t0 + nt.at + nt.dur - release);
       g.gain.linearRampToValueAtTime(0, t0 + nt.at + nt.dur);
       osc.connect(g).connect(master);
       osc.start(t0 + nt.at);

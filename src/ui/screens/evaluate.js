@@ -34,7 +34,7 @@ const BOARD_CSS = `
   @keyframes st-pop { from { transform:scale(1.8); } to { transform:scale(1); } }
 }`;
 
-export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }) {
+export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvaluated }) {
   let session = null, step = 1, rpe = null, before = null, levelsBefore = {}, backupMsg = '', stamped = false;
   let drag = null, dragged = false, stale = false, stuck = false, stickerMsg = ''; // 끄는 동안에는 다시 그리지 않는다(stale)
 
@@ -104,10 +104,10 @@ export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }
         ${stamped ? `<div class="text-xl short:text-lg font-semibold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>` : ''}
         <div class="mt-2 flex flex-wrap justify-center gap-3">
           ${stamped ? '' : `<button data-action="journal" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-accent text-white flex items-center gap-3">${icon('book')}일지 쓰기</button>`}
-          <button data-action="backup" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('save')}클라우드에 보관</button>
+          <button data-action="backup" style="${keep().button ? '' : 'display:none'}" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('save')}클라우드에 보관</button>
           <button data-action="close" class="h-20 short:h-14 px-12 portrait:px-8 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-ink text-bg flex items-center gap-3">${icon('chart')}내 스탯 보기</button>
         </div>
-        <div data-ref="backupMsg" class="text-lg short:text-base font-semibold ${backupMsg ? 'text-accent' : 'text-muted'} -mt-4 short:mt-0">${esc(backupMsg || `보관: ${BACKUP_HINT}`)}</div>`;
+        <div data-ref="backupMsg" class="text-lg short:text-base font-semibold ${backupMsg ? 'text-accent' : 'text-muted'} -mt-4 short:mt-0">${esc(backupMsg || keepLine())}</div>`;
     }
     el.innerHTML = `
       <div class="fixed inset-0 z-50 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
@@ -116,6 +116,18 @@ export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }
           ${body}
         </div>
       </div>`;
+  }
+
+  function keepLine() {
+    const k = keep();
+    return k.button ? `${k.text} · 지금 보관: ${BACKUP_HINT}` : k.text;
+  }
+  // 맞추기가 끝나면 그 줄만 고침(스티커를 끄는 중에 화면을 새로 그리지 않게)
+  function refreshKeep() {
+    const msg = el.querySelector('[data-ref="backupMsg"]');
+    if (!msg) return;
+    if (!backupMsg) msg.textContent = keepLine();
+    el.querySelector('[data-action="backup"]').style.display = keep().button ? '' : 'none';
   }
 
   function open(s) {
@@ -191,5 +203,5 @@ export function mountEvaluate(el, { repo, backup, journal, onDone, onEvaluated }
   el.addEventListener('pointercancel', e => drop(e, true));
   el.addEventListener('lostpointercapture', e => drop(e, true));
 
-  return { open, isOpen: () => !!session };
+  return { open, refreshKeep, isOpen: () => !!session };
 }
