@@ -6,7 +6,7 @@ import { EXERCISES } from '../data/exercises.js';
 import { CATEGORIES } from '../domain/validate.js';
 import { addDays, daysBetween, weekday } from '../domain/dates.js';
 
-export const COACH_MODEL = 'claude-opus-5-5';
+export const COACH_MODEL = 'claude-opus-5-6';
 const HISTORY_DAYS = 14;
 const NOTE_MAX = 200;
 const WEEKDAY_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -167,7 +167,7 @@ export function buildCoachRequest(input) {
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: COACH_SCHEMA } },
+    output_config: { effort: 'high', format: { type: 'json_schema', schema: COACH_SCHEMA } },
     system: [{ type: 'text', text: COACH_SYSTEM, cache_control: { type: 'ephemeral' } }],
     messages: [{ role: 'user', content: `다음 운동을 정해 주세요. 입력(JSON):\n${JSON.stringify(input)}` }],
   };

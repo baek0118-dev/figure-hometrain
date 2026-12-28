@@ -6,7 +6,7 @@ import { byId } from '../data/exercises.js';
 
 const SWITCH_SEC = 5;
 const DEFAULT_SEC_PER_REP = 3;
-export const PREP_SEC = { fixed: 5, slotFirst: 15, slotNext: 10 };
+export const PREP_SEC = { first: 30, fixed: 5, slotFirst: 15, slotNext: 10 };
 
 export function compileItem(item, { prepSec, itemIndex = 0 } = {}) {
   const ex = byId(item.exerciseId);
@@ -45,13 +45,20 @@ const AFTER_REST_SEC = 15;
 
 export function compileSession(items) {
   return items.flatMap((item, i) => {
-    const steps = compileItem(item, { prepSec: item.prepSec ?? defaultPrep(items, i), itemIndex: i });
+    const steps = compileItem(item, { prepSec: i === 0 ? PREP_SEC.first : item.prepSec ?? defaultPrep(items, i), itemIndex: i });
     const prev = items[i - 1];
     if (!prev) return steps;
     // 동작 사이는 앞 동작의 쉬기 + 다음 동작의 준비를 한 번에(횟수 동작은 스스로 끝내서 준비만). 보이는 건 다음 동작
     const rest = byId(prev.exerciseId)?.mode === 'reps' ? 0 : prev.restSec || AFTER_REST_SEC;
     return [{ ...steps[0], kind: 'rest', between: true, durationSec: steps[0].durationSec + rest }, ...steps.slice(1)];
   });
+}
+
+// 이미 한 운동 1세트만 더: 짧은 준비 + 첫 세트
+export function oneMoreSet(steps, itemIndex) {
+  const set = steps.filter(s => s.itemIndex === itemIndex && s.set === 1 && !s.again && (s.kind === 'work' || s.kind === 'switch'));
+  const { reps, ...first } = set[0];
+  return [{ ...first, kind: 'prep', side: null, durationSec: PREP_SEC.slotNext }, ...set].map(s => ({ ...s, sets: 1, again: true }));
 }
 
 export function stepSec(step) {

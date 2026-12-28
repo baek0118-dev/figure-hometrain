@@ -2,11 +2,14 @@
 // 이벤트: stepStart · countdown(n=3,2,1) · setComplete · exerciseChange · done
 //  - 한 번의 tick 에 단계 경계를 2개 이상 넘으면(백그라운드 복귀) 그 이벤트는 모두 silent, countdown 없음.
 
+import { oneMoreSet, PREP_SEC } from '../domain/timeline.js';
+
 export const NEXT_DEBOUNCE_MS = 700;
 const COUNTDOWN = [3, 2, 1];
 const DEFAULT_SEC_PER_REP = 3;
 
-export function createTimer(steps, { now = () => performance.now(), secPerRep = () => DEFAULT_SEC_PER_REP } = {}) {
+export function createTimer(plan, { now = () => performance.now(), secPerRep = () => DEFAULT_SEC_PER_REP } = {}) {
+  let steps = plan;
   let index = -1;
   let active = 0;          // 일시정지 뺀 누적 시간(ms)
   let lastNow = null;      // 마지막으로 시계를 읽은 시각
@@ -18,8 +21,7 @@ export function createTimer(steps, { now = () => performance.now(), secPerRep = 
   const results = new Map(); // itemIndex → {exerciseId, setsDone, setsPlanned, activeSec}
 
   const estSec = s => s.durationSec ?? (s.reps ?? 0) * secPerRep(s.exerciseId);
-  const totalSec = steps.reduce((sum, s) => sum + estSec(s), 0);
-  const startOffsets = steps.reduce((acc, s, i) => { acc.push(i === 0 ? 0 : acc[i - 1] + estSec(steps[i - 1])); return acc; }, []);
+  const sumSec = list => list.reduce((sum, s) => sum + estSec(s), 0);
 
   for (const s of steps) {
     if (!results.has(s.itemIndex)) {
@@ -110,22 +112,45 @@ export function createTimer(steps, { now = () => performance.now(), secPerRep = 
     return events;
   }
 
+  const canAgain = itemIndex => !done && index >= 0
+    && (paused || step().kind === 'rest' || step().kind === 'prep')
+    && itemIndex !== step().itemIndex
+    && !steps.slice(index).some(s => !s.again && s.itemIndex === itemIndex) // 원래 세트가 아직 남은 운동
+    && (results.get(itemIndex)?.setsDone ?? 0) > 0;
+
+  // 이미 한 운동 1세트를 지금 자리 앞에 끼운다. 하던 단계는 그 뒤에 처음부터 다시 — 운동 중에 멈췄으면 준비부터
+  function again(itemIndex) {
+    if (!canAgain(itemIndex)) return [];
+    if (paused) resume(); else advanceClock();
+    const s = step();
+    const busy = s.kind === 'work' || s.kind === 'switch';
+    if (s.kind === 'work') results.get(s.itemIndex).activeSec += elapsedMs() / 1000;
+    const { reps, ...rest } = s;
+    const back = busy ? [{ ...rest, kind: 'prep', side: null, durationSec: PREP_SEC.slotNext }] : [];
+    steps = [...steps.slice(0, index), ...oneMoreSet(steps, itemIndex), ...back, ...steps.slice(index)];
+    stepStartActive = active;
+    lastRemaining = step().durationSec;
+    return [{ type: 'exerciseChange', from: s.exerciseId, to: step().exerciseId }, { type: 'stepStart', index, step: step() }];
+  }
+
   function pause() { if (!paused) { advanceClock(); paused = true; } }
   function resume() { if (paused) { lastNow = now(); paused = false; } }
 
   function state() {
     const s = step();
     const elapsedSec = elapsedMs() / 1000;
-    const doneSec = done ? totalSec : (startOffsets[index] ?? 0) + Math.min(elapsedSec, s ? estSec(s) : 0);
+    const totalSec = sumSec(steps);
+    const doneSec = done ? totalSec : sumSec(steps.slice(0, Math.max(index, 0))) + Math.min(elapsedSec, s ? estSec(s) : 0);
     return {
       index, step: s, paused, done,
       elapsedSec,
       remainingSec: s && s.durationSec != null ? s.durationSec - elapsedSec : null,
+      leftSec: totalSec - doneSec,
       progress: totalSec > 0 ? doneSec / totalSec : 0,
     };
   }
 
   const resultsList = () => [...results.values()].map(r => ({ ...r }));
 
-  return { start, tick, next, pause, resume, state, results: resultsList };
+  return { start, tick, next, pause, resume, again, canAgain, steps: () => steps, state, results: resultsList };
 }

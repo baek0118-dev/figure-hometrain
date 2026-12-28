@@ -112,5 +112,5 @@ export function createCloud({ config, local, fetch = (...a) => globalThis.fetch(
     if (mine && mine.uid === asked && mine.role !== role) local.set(AUTH, { ...mine, role }); // 묻는 사이 계정이 바뀌었으면 버림
   }
 
-  return { signIn, signOut, signedIn, account, pull, push, checkRole };
+  return { signIn, signOut, signedIn, account, idToken, pull, push, checkRole };
 }

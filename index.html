@@ -103,6 +103,36 @@
     .seg > button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
     [data-theme="night"] .seg > button.on { background: #2f5c6e; box-shadow: none; }
     [data-theme="outdoor"] .seg > button.on { background: #000; color: #fff; }
+    /* 피겨 공부: 자세 그림 색(밤에는 밝게)과 글 모양 */
+    [data-screen="study"] { --blade: #475569; --lf: #1f4fd8; --rf: #e5484d; --fig: #fff; --skin: #f3c9a5; --skin2: #dfb08a; --tight: #d9b08c; --tight2: #c49a76; --dress: #17306b; --hair: #2b1c16; --mark: #0f8a7a; --ice: #c7daf5; --ink: var(--text); --mute: var(--muted); }
+    [data-theme="night"] [data-screen="study"] { --blade: #cbd5e1; --lf: #7ea2ff; --rf: #ff7b7f; --fig: #1a2438; --skin: #f0c6a2; --skin2: #d3a57f; --tight2: #b98f6c; --dress: #8fa9ee; --hair: #6b4a3a; --mark: #4fd0bd; --ice: #3a4d74; }
+    .read { max-width: 44rem; margin: 0 auto; font-size: 18px; line-height: 1.7; }
+    .read h1 { font-size: 30px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; margin: 2px 0 14px; }
+    .read h2 { font-size: 21px; font-weight: 700; margin: 30px 0 8px; }
+    .read p { margin: 12px 0; }
+    .read ul, .read ol { margin: 8px 0; padding-left: 1.3em; list-style: disc; }
+    .read ol { list-style: decimal; }
+    .read li { margin: 6px 0; }
+    .read a { text-decoration: underline; text-underline-offset: 3px; }
+    [data-screen="study"] [tabindex="-1"]:focus { outline: none; }
+    .fig { background: var(--fig); border: 1px solid var(--line); border-radius: 14px; padding: 14px 10px; margin: 20px 0; text-align: center; }
+    .fig svg { display: block; width: 100%; height: auto; max-width: 560px; margin: 0 auto; overflow: visible; }
+    .fig .strip { margin: 0 auto; }
+    .fig text { font-family: inherit; text-anchor: middle; fill: var(--ink); }
+    .fig text.l { font-size: 12.5px; font-weight: 700; }
+    .fig text.s { font-size: 11.5px; fill: var(--mute); }
+    .fig text.n { font-size: 11px; font-weight: 700; fill: #fff; }
+    .fig text.a { text-anchor: start; }
+    .fig text.e { text-anchor: end; }
+    .fig.small { margin: 14px 0 0; padding: 8px; }
+    .fig.small svg { max-height: 210px; }
+    .fig .bars { display: grid; gap: 10px; padding: 4px 8px; text-align: left; font-size: 15px; }
+    .fig .bars > div { display: grid; grid-template-columns: 7.5em 1fr auto; align-items: center; gap: 10px; }
+    .fig .bars i { height: 12px; border-radius: 6px; background: var(--mark); }
+    .fig .say { display: grid; gap: 14px; text-align: left; padding: 4px 8px; }
+    .fig .say b { color: var(--mark); font-size: 14px; }
+    .fig .say s { display: block; color: var(--mute); font-size: 15px; }
+    .fig .say p { margin: 0; font-weight: 600; font-size: 16px; }
     button { touch-action: manipulation; }
 
   </style>
@@ -115,6 +145,7 @@
     <section data-screen="menu" hidden></section>
     <section data-screen="player" hidden></section>
     <section data-screen="stats" hidden></section>
+    <section data-screen="study" hidden></section>
     <section data-screen="settings" hidden></section>
     <div id="modal"></div>
     <div id="journal"></div>

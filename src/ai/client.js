@@ -7,7 +7,7 @@ const MAX_ATTEMPTS = 3;
 const USAGE_KEY = 'yuha.ai.usage';
 const QUEUE_KEY = 'yuha.ai.queue';
 
-// claude-opus-5-5, 100만 토큰당 USD (캐시 쓰기 = 입력 × 1.25)
+// claude-opus-5-6 과 5-5 가 같음, 100만 토큰당 USD (캐시 쓰기 = 입력 × 1.25)
 const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
 export function costUsd(u = {}) {
@@ -20,6 +20,7 @@ export function costUsd(u = {}) {
 export function parseJsonResponse(resp) {
   if (resp?.stop_reason === 'refusal') return { ok: false, error: 'refusal' };
   if (resp?.stop_reason === 'max_tokens') return { ok: false, error: 'truncated' };
+  if (resp?.stop_reason === 'schema_enforcement_failed') return { ok: false, error: 'badjson' };
   const text = resp?.content?.find(b => b.type === 'text')?.text;
   if (typeof text !== 'string') return { ok: false, error: 'badjson' };
   try {

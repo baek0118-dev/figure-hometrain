@@ -14,6 +14,7 @@ import { buildPicks, choosePick } from './domain/picks.js';
 import { mountStart } from './ui/screens/start.js';
 import { keepText } from './ui/sync-text.js';
 import { mountRecords } from './ui/screens/records.js';
+import { mountStudy } from './ui/screens/study.js';
 import { mountFamily } from './ui/screens/family.js';
 import { mountMenu } from './ui/screens/menu.js';
 import { mountPlayer } from './ui/screens/player.js';
@@ -29,7 +30,7 @@ import { verdictFor } from './domain/weather.js';
 import { weekStartOf } from './domain/load.js';
 import { dayChange } from './domain/week.js';
 import { createMediaStore } from './storage/media.js';
-import { FIREBASE } from './sync/config.js';
+import { FIREBASE, RELAY } from './sync/config.js';
 import { createCloud } from './sync/cloud.js';
 import { createSync } from './sync/sync.js';
 import { createAiClient } from './ai/client.js';
@@ -51,15 +52,16 @@ const repo = createRepo(local, { onWrite: () => { savedAt = Date.now(); clearTim
 const backup = createBackup({ repo, today });
 const audio = createAudio();
 const wake = createWakeLock();
-// AI (설계 §10): SDK 는 필요할 때만 불러온다. 키는 이 기기에만(local 'ai.key').
+// AI (설계 §10): SDK 는 필요할 때만 불러온다. 중계(RELAY)가 있으면 가족 로그인으로, 없으면 이 기기의 키(local 'ai.key')로.
 let sdkP = null;
 const loadSdk = () => (sdkP ??= import('../vendor/anthropic-sdk-0.133.0.js'));
 const ai = createAiClient({
   createSdk: key => ({ beta: { messages: { create: async params => {
     const { Anthropic } = await loadSdk();
-    return new Anthropic({ apiKey: key, dangerouslyAllowBrowser: true }).beta.messages.create(params);
+    const auth = RELAY ? { apiKey: null, authToken: await cloud.idToken(), baseURL: RELAY } : { apiKey: key };
+    return new Anthropic({ ...auth, dangerouslyAllowBrowser: true }).beta.messages.create(params);
   } } } }),
-  getKey: () => local.get('ai.key'),
+  getKey: () => (RELAY ? !sandbox && cloud.signedIn() : local.get('ai.key')),
   isOnline: () => navigator.onLine !== false,
   store: local,
 });
@@ -174,6 +176,7 @@ mountStart(screens.start, {
   },
 });
 mountRecords(screens.records, { store, repo });
+mountStudy(screens.study, { store, local });
 
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));

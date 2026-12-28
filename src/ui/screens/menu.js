@@ -50,7 +50,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const tab = (action, name, text, label) => `<button data-action="${action}" class="card w-14 h-16 short:h-12 rounded-l-2xl border border-r-0 border-line flex flex-col items-center justify-center gap-0.5 text-xl" aria-label="${label}">${icon(name)}<span class="text-xs font-bold">${text}</span></button>`;
     const family = home() === 'family';
     return `<nav class="shrink-0 flex flex-col justify-center gap-1.5" aria-label="메뉴">
-      ${family ? tab('family', 'back', '이번 주', '이번 주 보기') : ''}${tab('records', 'medal', '기록', '해낸 기록')}${tab('stats', 'chart', '스탯', '내 스탯')}${opinions ? tab('opinions', 'edit', '의견', '의견 상자') : ''}${family ? '' : tab('settings', 'gear', '설정', '설정')}
+      ${family ? tab('family', 'back', '이번 주', '이번 주 보기') : ''}${tab('records', 'medal', '기록', '해낸 기록')}${tab('stats', 'chart', '스탯', '내 스탯')}${tab('study', 'book', '공부', '피겨 공부')}${opinions ? tab('opinions', 'edit', '의견', '의견 상자') : ''}${family ? '' : tab('settings', 'gear', '설정', '설정')}
     </nav>`;
   }
 
@@ -370,6 +370,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'weatherDismiss': store.set({ weatherDismissed: true }); break;
       case 'review': review.open(r => { if (r.saved) { flash('다음 주 계획을 정했어요'); rebuildPlan(); } else render(); }); break;
       case 'stats': store.set({ screen: 'stats' }); break;
+      case 'study': store.set({ screen: 'study' }); break;
       case 'family': store.set({ screen: 'family' }); break;
       case 'settings': store.set({ screen: 'settings' }); break;
       case 'start': editSlot = null; onStart(); break;
