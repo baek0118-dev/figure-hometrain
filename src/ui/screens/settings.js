@@ -31,7 +31,8 @@ function videoDuration(blob) {
   });
 }
 
-export function mountSettings(el, { store, repo, local, audio, media, ai, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', music = null, voice = null }) {
+export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', music = null, voice = null }) {
+  let asking = false, askedMsg = '';
   let clips = [], song = null, est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
   let trimEd = null; // { clipId, url, duration, start, end, by }
   let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
@@ -231,7 +232,10 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
               <div class="flex gap-3 flex-wrap"><button data-action="importCancel" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white">그만두기</button>
               <button data-action="importForce" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface">그래도 불러오기</button></div></div>` : ''}`)}
           ${card('AI Coach', 'AI 코치', `
-            <div class="text-lg">${key ? `키 저장됨: <span class="nums">${esc(String(key).slice(0, 8))}…</span>` : '키가 없으면 규칙 추천만 써요.'}</div>
+            <div class="flex gap-3 items-center flex-wrap"><button data-action="askcoach" ${asking ? 'disabled' : ''} class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white">코치에게 지금 물어보기</button>
+              <div data-ref="asked" role="status" class="text-lg">${esc(askedMsg)}</div></div>
+            <div class="text-base text-muted">이제 키 없이 가족 연결로 코치를 불러요. 마지막 운동 기록으로 다음 운동 추천을 다시 받아요.</div>
+            <div class="text-lg">${key ? `키 저장됨: <span class="nums">${esc(String(key).slice(0, 8))}…</span>` : '아래 키 칸은 이제 비워 둬도 돼요. 코치가 답하는 게 확인되면 없앨게요.'}</div>
             <div class="flex gap-3"><input data-ref="aikey" type="password" autocomplete="off" placeholder="sk-ant-… 붙여 넣기" class="flex-1 h-14 px-4 rounded-2xl bg-surface2 text-xl">
               <button data-action="savekey" class="h-12 px-4 rounded-xl text-lg font-semibold bg-accent text-white">저장</button>
               ${key ? '<button data-action="delkey" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">키 지우기</button>' : ''}</div>
@@ -336,6 +340,27 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         await (await media()).setTrim(trimEd.clipId, { startSec: trimEd.start, endSec: trimEd.end, by: 'parent' });
         URL.revokeObjectURL(trimEd.url); trimEd = null; flash('구간을 저장했어요'); refreshClips();
         break;
+      case 'askcoach': {
+        if (asking) break;
+        // 답이 1분쯤 걸려 그사이 적던 글자를 지키려고 단추와 한 줄만 바꾼다
+        const show = (on, text) => {
+          asking = on; askedMsg = text;
+          const btn = el.querySelector('[data-action="askcoach"]');
+          if (btn) { btn.disabled = on; el.querySelector('[data-ref="asked"]').textContent = text; }
+        };
+        show(true, '코치가 생각하고 있어요…');
+        const r = await coach.askNow(today()).catch(() => ({ status: 'failed', error: 'app' }));
+        if (r.status === 'saved' && r.forDate === today()) {
+          const at = store.get().screen;
+          if (at === 'settings') planDirty = true; else if (at !== 'player') rebuildPlan?.();
+        }
+        show(false, r.status === 'saved' ? `코치가 답했어요 (${r.forDate} 운동 추천)`
+          : r.status === 'nokey' ? '가족 연결이 필요해요. 위에서 로그인해 주세요.'
+          : r.status === 'restDay' ? '앞으로 며칠은 쉬는 날이라 코치를 부르지 않았어요.'
+          : r.error === 'nosession' ? '운동 기록이 하나 생긴 뒤에 물어볼 수 있어요.'
+          : `지금은 안 돼요 (${r.error}). 규칙 추천으로 운동할 수 있어요.`);
+        break;
+      }
       case 'tai': {
         flash('AI 가 영상을 보고 있어요…');
         const r = await autoTrim({ media, ai, clipId: trimEd.clipId });

@@ -4,4 +4,4 @@ export const FIREBASE = {
   projectId: 'figure-hometrain',
 };
 // AI 코치 중계(relay/) 주소. 비어 있으면 예전처럼 이 기기에 넣은 키를 쓴다
-export const RELAY = '';
+export const RELAY = 'https://figure-hometrain-relay.baek0118.workers.dev';

@@ -222,7 +222,7 @@ mountMenu(screens.menu, {
 const coupons = mountCoupons(document.getElementById('journal'), { store, repo, today, sync });
 mountStats(screens.stats, { store, repo, today, journal, coupons, home });
 const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
-mountSettings(screens.settings, { store, repo, local, audio, media, ai, today, rebuildPlan, backup, sync, cloud, home, music, voice });
+mountSettings(screens.settings, { store, repo, local, audio, media, ai, coach, today, rebuildPlan, backup, sync, cloud, home, music, voice });
 
 store.subscribe((st, prev) => { if (st.syncTick !== prev.syncTick) evaluate.refreshKeep(); });
 

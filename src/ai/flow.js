@@ -23,7 +23,7 @@ export function createCoachFlow({ ai, repo, local }) {
   }
 
   // 요청은 처리할 때 최신 기록으로 만든다 (대기열엔 세션 id 만)
-  function paramsFor(sessionId) {
+  function paramsFor(sessionId, from = '') { // from: 이 날보다 앞은 추천받지 않음(지금 물어보기)
     // 대기 목록에는 옛 번호(S-날짜-순서)가 남아 있을 수 있다 — 지금은 뒤에 시작 시각이 붙는다(storage/repo.js)
     const session = repo.sessions().find(s => s.id === sessionId || s.id.startsWith(`${sessionId}-`));
     if (!session) return null;
@@ -36,8 +36,9 @@ export function createCoachFlow({ ai, repo, local }) {
     const noMenu = plan => !!plan.fullRest || !!plan.light;
     // 다음 운동 날의 추천을 받는다. 새 요일표에선 훈련 날이 이어지지 않아서 쉬는 날·얼음 타는 날을 건너뜀.
     let forDate = addDays(session.date, 1);
+    if (forDate < from) forDate = from;
     let rulePlan = ruleFor(forDate);
-    for (let n = 1; n < 7 && forDate >= SCHEDULE_FROM && noMenu(rulePlan); n++) {
+    for (let n = 1; n < 7 && (from || forDate >= SCHEDULE_FROM) && noMenu(rulePlan); n++) {
       forDate = addDays(forDate, 1);
       rulePlan = ruleFor(forDate);
     }
@@ -61,6 +62,19 @@ export function createCoachFlow({ ai, repo, local }) {
     return { status: 'failed', error: r.error };
   }
 
+  // 설정의 '코치에게 지금 물어보기': 마지막 본운동 기록으로 오늘부터 다음 운동 날의 추천을 다시 받는다. 실패는 바로 보여 주므로 대기열에 안 넣음
+  async function askNow(today) {
+    const last = repo.sessions().filter(s => (s.planned ?? []).some(i => i.block === 'main'))
+      .sort((a, b) => a.date.localeCompare(b.date)).at(-1);
+    if (!last) return { status: 'failed', error: 'nosession' };
+    const p = paramsFor(last.id, today);
+    if (p.restDay) return { status: 'restDay' };
+    const r = await ai.call(p.params);
+    if (!r.ok) return { status: r.error === 'nokey' ? 'nokey' : 'failed', error: r.error };
+    save(p.forDate, r.data, last.id);
+    return { status: 'saved', forDate: p.forDate };
+  }
+
   async function drain() {
     await ai.drain(async (job, result) => {
       if (!result.ok) return;
@@ -81,5 +95,5 @@ export function createCoachFlow({ ai, repo, local }) {
     return g.plan;
   }
 
-  return { afterSession, drain, saved, planFor };
+  return { afterSession, askNow, drain, saved, planFor };
 }
