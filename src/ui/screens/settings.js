@@ -3,6 +3,7 @@ import { EXERCISES, byId } from '../../data/exercises.js';
 import { CATEGORIES } from '../../domain/validate.js';
 import { CAT_KO, esc } from '../format.js';
 import { matchClipFiles } from '../../domain/clipfiles.js';
+import { listZip } from '../../domain/zip.js';
 import { icon } from '../icons.js';
 import { MUSIC_KEY } from '../../engine/music.js';
 import { autoTrim } from '../../ai/autotrim.js';
@@ -111,8 +112,8 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         </div>`;
       }).join('')).join('');
     const bulk = `<label class="h-14 px-5 rounded-2xl bg-accent text-white text-lg font-bold flex items-center justify-center cursor-pointer">${bulkBusy ? `올리는 중… ${bulkBusy}` : '영상 한꺼번에 올리기'}
-      <input type="file" accept="video/*" multiple data-action="bulkupload" class="hidden"${bulkBusy ? ' disabled' : ''}></label>
-      <div class="text-base text-muted">파일 이름 앞 번호(예: W01_…)로 동작을 찾아 넣어요. 내 영상이 있으면 유튜브 대신 그 영상이 나와요.</div>`;
+      <input type="file" accept="video/*,.zip,application/zip" multiple data-action="bulkupload" class="hidden"${bulkBusy ? ' disabled' : ''}></label>
+      <div class="text-base text-muted">파일 이름 앞 번호(예: W01_…)로 동작을 찾아 넣어요. 영상을 모두 담은 묶음 파일(zip) 하나만 골라도 돼요. 내 영상이 있으면 유튜브 대신 그 영상이 나와요.</div>`;
     return card('Videos', '운동별 내 시범 영상', `${bar}<div class="text-lg text-muted">30초 안쪽 짧은 영상이 좋아요. 올린 영상은 이 아이패드에만 저장돼요.</div>${bulk}${rows}`);
   }
 
@@ -416,7 +417,13 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       refreshClips();
     }
     if (t.dataset.action === 'bulkupload' && t.files?.length && !bulkBusy) {
-      const files = [...t.files];
+      bulkBusy = '준비'; render();
+      const files = []; // 묶음(zip)은 안에 든 영상으로 펼친다
+      let badZip = 0;
+      for (const f of [...t.files]) {
+        if (!/\.zip$/i.test(f.name)) { files.push({ name: f.name, size: f.size, open: () => f }); continue; }
+        try { files.push(...await listZip(f)); } catch { badZip++; }
+      }
       const { matched, skipped } = matchClipFiles(files.map(f => f.name), new Set(ex4video.map(x => x.id)));
       let ok = 0, big = 0, failed = 0, full = false;
       for (const [i, m] of matched.entries()) {
@@ -424,8 +431,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
         const f = files[m.index];
         if (f.size > MAX_MB * MB) { big++; continue; }
         try {
+          const blob = await f.open();
           // 이미 시범 구간만 잘라 둔 영상이라 자동 구간 고르기(AI)는 하지 않는다
-          const clipId = await (await media()).putClip({ exerciseId: m.exId, blob: f, durationSec: await videoDuration(f) });
+          const clipId = await (await media()).putClip({ exerciseId: m.exId, blob, durationSec: await videoDuration(blob) });
           repo.saveSettings({ videoMap: { ...repo.settings().videoMap, [m.exId]: clipId } }); // 그사이 바뀐 연결을 지우지 않게 매번 새로 읽음
           ok++;
         } catch (err) {
@@ -437,7 +445,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, onVide
       t.value = '';
       if (ok) onVideoChanged?.();
       const n = r => skipped.filter(x => x.reason === r).length;
-      flash([`영상 ${ok}개 저장`, n('alt') && `대안 ${n('alt')}개 건너뜀`, n('noid') && `번호 없는 ${n('noid')}개 건너뜀`, n('dup') && `같은 번호 ${n('dup')}개는 마지막 것만`, big && `${big}개는 너무 커서 뺌`, full ? '저장 공간이 부족해서 멈췄어요' : failed && `${failed}개는 못 읽었어요`].filter(Boolean).join(' · '), 10000);
+      flash([`영상 ${ok}개 저장`, n('alt') && `대안 ${n('alt')}개 건너뜀`, n('noid') && `번호 없는 ${n('noid')}개 건너뜀`, n('dup') && `같은 번호 ${n('dup')}개는 마지막 것만`, big && `${big}개는 너무 커서 뺌`, badZip && `묶음 파일 ${badZip}개는 못 열었어요. 다시 받아 주세요`, full ? '저장 공간이 부족해서 멈췄어요' : failed && `${failed}개는 못 읽었어요`].filter(Boolean).join(' · '), 10000);
       refreshClips();
     }
     if (t.dataset.action === 'import' && t.files?.[0]) {
