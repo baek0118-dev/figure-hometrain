@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS = {
   videoMap: {},           // exerciseId → clipId (IndexedDB)
   examDate: null,         // 'YYYY-MM-DD' 심사일 (AI 입력용)
   growthSpurt: false,     // "요즘 키가 빨리 커요" → 점프 착지 상한 40 (domain/load.js)
-  iceWed: null,           // 격주 수요일 빙상의 첫 날 '2027-01-06' | '2027-01-13' (domain/schedule.js)
+  iceWed: '2027-01-06',   // 격주 수요일 빙상의 첫 날(1/6 시작, 사용자 확인 2026-12-28). 설정에서 '2027-01-13' 으로 바꿀 수 있음 (domain/schedule.js)
   iceWeek: null,          // 2026-12 판이 적은 한 주 빙상 시간 { weekStart, hours }. 이제는 주마다 'iceWeek-월요일' 칸(domain/load.js)
   gymJump: false,         // "헬스장에서 점프해도 돼요" — 켜기 전엔 헬스장에서 조용한 점프만 (domain/planner.js)
   area: null,             // 날씨를 볼 동네 키 (domain/weather.js AREAS)
