@@ -22,8 +22,8 @@ export const MOCK_CSS = `
 .mk svg{display:block}
 @media (prefers-reduced-motion:no-preference){.mk .breathe{animation:mk-b 6s ease-in-out infinite}.mk .fill{animation:mk-f 3s linear infinite}@keyframes mk-b{50%{transform:scale(.72)}}@keyframes mk-f{from{width:0}}}`;
 
-const NIGHT = '--bg:#101113;--surface:#1c1d21;--text:#ece7df;--muted:#9a958c;--line:#2e2f35;--accent:#f0a35e;--on-phase:#101113';
-const DAY = '--bg:#f2f4f6;--surface:#fff;--text:#191f28;--muted:#6b7684;--line:#e5e8eb;--accent:#3182f6;--on-phase:#fff';
+export const NIGHT = '--bg:#101113;--surface:#1c1d21;--text:#ece7df;--muted:#9a958c;--line:#2e2f35;--accent:#f0a35e;--on-phase:#101113';
+export const DAY = '--bg:#f2f4f6;--surface:#fff;--text:#191f28;--muted:#6b7684;--line:#e5e8eb;--accent:#3182f6;--on-phase:#fff';
 // 한 발로 서서 뒷다리를 든 사람(스파이럴)
 const skater = size => `<svg viewBox="0 0 100 100" style="width:${size}em;height:${size}em;flex:none" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="25" r="8" fill="var(--accent)" stroke="none"/><path d="M33 34L55 44L90 26M55 44L52 68L54 90M36 36L14 48M38 36L52 20"/></svg>`;
 const mock = (inner, style = '', cls = '') => `<div class="${cls}" style="${style}">${inner}</div>`;

@@ -1,15 +1,18 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-de9f6d7d37e9';
+const VERSION = 'v-e406ebe98f6c';
 const FILES = [
   "./",
   "index.html",
   "manifest.webmanifest",
+  "meeting.html",
   "review/motion3d.html",
   "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png",
   "icons/maskable-512.png",
+  "designs/meeting/day.jpg",
+  "designs/meeting/night.jpg",
   "designs/r1/A_play.jpg",
   "designs/r1/A_today.jpg",
   "designs/r1/B_play.jpg",
@@ -98,6 +101,7 @@ const FILES = [
   "src/data/designs.js",
   "src/data/exercises.js",
   "src/data/level2.js",
+  "src/data/meeting.js",
   "src/data/motions-video.js",
   "src/data/motions3d.js",
   "src/data/poses.js",
@@ -112,6 +116,7 @@ const FILES = [
   "src/domain/kinematics.js",
   "src/domain/landmarks.js",
   "src/domain/load.js",
+  "src/domain/meeting.js",
   "src/domain/merge.js",
   "src/domain/mileage.js",
   "src/domain/modes.js",
@@ -140,6 +145,8 @@ const FILES = [
   "src/ui/components/videobox.js",
   "src/ui/format.js",
   "src/ui/icons.js",
+  "src/ui/meeting-preview.js",
+  "src/ui/meeting.js",
   "src/ui/screens/coupons.js",
   "src/ui/screens/evaluate.js",
   "src/ui/screens/family.js",

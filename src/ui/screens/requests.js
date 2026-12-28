@@ -105,6 +105,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
           <div class="text-base text-muted">${CARDS.length}장 중 ${n}장 정했어요. 정답은 없고, 언제든 다시 정할 수 있어요.</div></div>
         ${next ? `<button data-action="qcard" data-value="${next.id}" class="shrink-0 h-14 px-6 rounded-2xl bg-accent text-white text-lg font-bold flex items-center justify-center gap-2">${icon('play')}${n ? '이어서 정하기' : '첫 카드 열기'}</button>` : ''}
       </div>
+      <a href="meeting.html" class="min-h-[56px] px-4 py-3 rounded-2xl bg-surface2 text-lg font-semibold flex items-center justify-center gap-2">한 번에 다 정하기: 앱 모습을 보면서 고르기</a>
       ${LEVELS.map((l, i) => { const cs = CARDS.filter(c => c.level === l.id); return `<section class="flex flex-col gap-2">
         <div class="flex items-baseline gap-2 flex-wrap"><h3 class="text-xl font-bold">${i + 1}. ${l.name}</h3><span class="text-base text-muted">${l.desc}</span><span class="ml-auto text-base font-semibold nums">${cs.filter(c => got[c.id]).length} / ${cs.length}</span></div>
         <div class="grid grid-cols-2 narrow:grid-cols-1 gap-2">${cs.map(tile).join('')}</div></section>`; }).join('')}
