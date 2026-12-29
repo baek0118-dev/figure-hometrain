@@ -6,7 +6,7 @@ import { candidatesFor, makeItem } from '../../domain/planner.js';
 import { removeItem, addItem, moveItem, trimToFit, blockItems } from '../../domain/cart.js';
 import { CAT_KO, CAT_EN, PLACE_KO, MODE_BADGE, esc, amountText, minutes } from '../format.js';
 import { weekday, addDays } from '../../domain/dates.js';
-import { icon, catDot } from '../icons.js';
+import { icon, catDot, backBtn } from '../icons.js';
 import { stageFor } from '../../data/level2.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
@@ -35,6 +35,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" ${st.pick?.id === 'light' ? 'disabled' : ''} class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
     return `
       <header class="shrink-0 px-7 portrait:px-4 short:px-3 pt-4 pb-2 short:py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+        ${home() === 'family' ? backBtn('family') : ''}
         <div class="mr-auto min-w-0">
           <div class="text-base short:text-sm font-semibold text-muted">${dateLine(today())}</div>
           <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
@@ -186,6 +187,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     return `<div class="fixed inset-0 z-40 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 28%, transparent)">
       <div class="w-[860px] max-w-full max-h-full flex flex-col rounded-[28px] bg-surface shadow-2xl p-6 portrait:p-4 gap-3">
         <div class="shrink-0 flex items-center gap-3">
+          ${backBtn('closeEdit')}
           <div class="flex-1 min-w-0"><div class="kicker flex items-center gap-2">${catDot(s.category, 8)}${CAT_EN[s.category] ?? ''}</div>
             <div class="text-2xl font-bold tracking-tight">${CAT_KO[s.category]}</div></div>
           <button data-action="closeEdit" class="h-14 px-6 rounded-2xl bg-ink text-bg text-lg font-bold flex items-center gap-2">${icon('check')}다 했어</button>
@@ -352,7 +354,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       }
       case 'records': store.set({ screen: 'records' }); break;
       case 'edit': editSlot = Number(b.dataset.slot); render(); break;
-      case 'closeEdit': editSlot = null; render(); break;
+      case 'closeEdit': editSlot = null; render(); break; // 머리의 뒤로와 '다 했어'
       case 'trim': store.set({ plan: trimToFit(st.plan) }); break;
       case 'restLight': store.set({ restStretch: true, restDismissed: true, loadDismissed: true }); rebuildPlan(); break;
       case 'restDismiss': store.set({ restDismissed: true }); break;
@@ -384,5 +386,5 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
       st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();
   });
-  return { render };
+  return { render, isOpen: () => editSlot != null, back: () => { editSlot = null; render(); } };
 }

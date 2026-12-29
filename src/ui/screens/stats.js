@@ -5,12 +5,12 @@ import { CATEGORIES } from '../../domain/validate.js';
 import { CAT_KO, CAT_EN, esc, plain, hm } from '../format.js';
 import { mileage } from '../../domain/mileage.js';
 import { monthChange } from '../../domain/month.js';
-import { icon, catDot } from '../icons.js';
+import { icon, catDot, backBtn } from '../icons.js';
 
 const ELEMENTS_KO = { jump: '왈츠 · 살코 · 토룹', spin: '업라이트 스핀', balance: '쓰리턴 · 에지', flex: '스파이럴 · 스플릿' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 
-export function mountStats(el, { store, repo, today, journal, coupons, home = () => 'menu' }) {
+export function mountStats(el, { store, repo, today, journal, coupons, home = () => 'menu', leave = () => store.set({ screen: home() }) }) {
   let ym = null; // [year, month]
   let stamped = false; // 방금 도장 받음(축하 한 줄)
 
@@ -81,7 +81,7 @@ export function mountStats(el, { store, repo, today, journal, coupons, home = ()
           <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>` : '';
     el.innerHTML = `
       <header class="h-[76px] shrink-0 px-6 portrait:px-3 flex items-center gap-4">
-        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}${home() === 'family' ? '처음' : '메뉴'}</button>
+        ${backBtn()}
         <div class="text-[28px] font-bold tracking-tight">내 스탯</div>
       </header>
       ${stampCard}
@@ -116,7 +116,7 @@ export function mountStats(el, { store, repo, today, journal, coupons, home = ()
     const b = e.target.closest('[data-action]');
     if (!b) return;
     const [y, m] = ym;
-    if (b.dataset.action === 'back') store.set({ screen: home() });
+    if (b.dataset.action === 'back') leave();
     if (b.dataset.action === 'coupons') coupons.open();
     if (b.dataset.action === 'journal') { const { date } = b.dataset; journal.open(date, r => { stamped = r.stamped && date === today(); render(); }); }
     if (b.dataset.action === 'prev') { ym = m === 1 ? [y - 1, 12] : [y, m - 1]; render(); }

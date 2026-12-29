@@ -4,7 +4,7 @@ import { CATEGORIES } from '../../domain/validate.js';
 import { CAT_KO, esc } from '../format.js';
 import { matchClipFiles } from '../../domain/clipfiles.js';
 import { listZip } from '../../domain/zip.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 import { MUSIC_KEY } from '../../engine/music.js';
 import { autoTrim } from '../../ai/autotrim.js';
 import { MONTHLY_LIMIT_USD } from '../../ai/client.js';
@@ -31,7 +31,7 @@ function videoDuration(blob) {
   });
 }
 
-export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', music = null, voice = null }) {
+export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', leave = null, music = null, voice = null }) {
   let asking = false, askedMsg = '';
   let clips = [], song = null, est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
   let trimEd = null; // { clipId, url, duration, start, end, by }
@@ -162,7 +162,8 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     if (!trimEd) return '';
     const t = trimEd;
     return `<div class="fixed inset-0 z-50 flex items-center justify-center" style="background:color-mix(in srgb, var(--bg) 85%, transparent)">
-      <div class="rounded-3xl bg-surface p-5 flex flex-col gap-3 w-[900px] max-w-full">
+      <div class="rounded-3xl bg-surface p-5 flex flex-col gap-3 w-[900px] max-w-full max-h-full overflow-y-auto">
+        <div class="flex">${backBtn('tclose')}</div>
         <div class="text-2xl font-extrabold">시범 구간 고르기 <span class="text-lg text-muted">${t.by ? `(${BY_KO[t.by]}${t.reason ? ` — ${esc(t.reason)}` : ''})` : ''}</span></div>
         <video data-ref="tvideo" src="${t.url}" playsinline muted autoplay class="max-h-[420px] rounded-2xl bg-surface2"></video>
         <div class="flex items-center gap-3 text-xl font-bold nums">시작 <input data-action="tstart" type="range" min="0" max="${t.duration}" step="0.1" value="${t.start}" class="flex-1 h-10"> <span>${t.start.toFixed(1)}초</span></div>
@@ -170,8 +171,16 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         <div class="flex gap-3">
           <button data-action="tsave" class="h-12 px-5 rounded-xl text-lg font-semibold bg-accent text-white">이대로 저장</button>
           <button data-action="tai" class="h-12 px-5 rounded-xl text-lg font-semibold bg-surface2">AI로 다시 자르기</button>
-          <button data-action="tclose" class="h-12 px-5 rounded-xl text-lg font-semibold bg-surface2">닫기</button>
         </div></div></div>`;
+  }
+
+  const closePreview = () => { URL.revokeObjectURL(previewUrl); previewUrl = null; render(); };
+  const closeTrim = () => { URL.revokeObjectURL(trimEd.url); trimEd = null; render(); refreshClips(); };
+  function leaveScreen() {
+    document.activeElement?.blur(); // 기기 뒤로가기는 쓰던 칸을 저장(change)시키지 않는다
+    confirmReset = false;
+    if (planDirty) { planDirty = false; rebuildPlan?.(); }
+    if (leave) leave(); else store.set({ screen: home() });
   }
 
   // 편집기 영상은 고른 구간만 반복
@@ -188,7 +197,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     const key = local.get('ai.key');
     el.innerHTML = `
       <header class="h-[76px] shrink-0 px-6 portrait:px-3 flex items-center gap-4">
-        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}${home() === 'family' ? '처음' : '메뉴'}</button>
+        ${backBtn()}
         <div class="text-[28px] font-bold tracking-tight">설정 <span class="text-lg font-semibold text-muted">엄마용</span></div>
         ${msg ? `<div class="ml-4 text-lg font-semibold text-accent">${esc(msg)}</div>` : ''}
       </header>
@@ -248,8 +257,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         <div class="flex flex-col gap-4">${videos()}</div>
       </div>
       ${previewUrl ? `<div class="fixed inset-0 z-50 flex items-center justify-center" style="background:color-mix(in srgb, var(--bg) 85%, transparent)">
-        <div class="rounded-3xl bg-surface p-5 flex flex-col gap-3 items-center"><video src="${previewUrl}" playsinline muted loop autoplay controls class="max-h-[560px] max-w-full rounded-2xl"></video>
-        <button data-action="closepreview" class="h-12 px-6 rounded-xl text-lg font-semibold bg-accent text-white">닫기</button></div></div>` : ''}
+        <div class="rounded-3xl bg-surface p-5 flex flex-col gap-3 items-center max-h-full overflow-y-auto">${backBtn('closepreview', 'self-start')}<video src="${previewUrl}" playsinline muted loop autoplay controls class="max-h-[560px] max-w-full rounded-2xl"></video></div></div>` : ''}
       ${trimEditor()}`;
     loopTrimVideo();
   }
@@ -278,7 +286,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     if (!b) return;
     const s = repo.settings();
     switch (b.dataset.action) {
-      case 'back': confirmReset = false; if (planDirty) { planDirty = false; rebuildPlan?.(); } store.set({ screen: home() }); break;
+      case 'back': leaveScreen(); break;
       case 'syncNow': sync.run(); break;
       case 'giftSave': {
         const field = name => b.closest('[data-gift]').querySelector(`[data-field="${name}"]`).value;
@@ -333,9 +341,9 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         if (c) { previewUrl = URL.createObjectURL(c.blob); render(); }
         break;
       }
-      case 'closepreview': URL.revokeObjectURL(previewUrl); previewUrl = null; render(); break;
+      case 'closepreview': closePreview(); break;
       case 'trim': openTrim(b.dataset.clip); break;
-      case 'tclose': URL.revokeObjectURL(trimEd.url); trimEd = null; render(); refreshClips(); break;
+      case 'tclose': closeTrim(); break;
       case 'tsave':
         await (await media()).setTrim(trimEd.clipId, { startSec: trimEd.start, endSec: trimEd.end, by: 'parent' });
         URL.revokeObjectURL(trimEd.url); trimEd = null; flash('구간을 저장했어요'); refreshClips();
@@ -494,5 +502,10 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
       el.querySelectorAll('[data-action="toggle"]').forEach(b => { b.outerHTML = toggle(b.dataset.key, !!s[b.dataset.key], b.textContent); });
     }
   });
-  return { render };
+  return {
+    render,
+    isOpen: () => !!(trimEd || previewUrl),
+    back: () => { if (previewUrl) closePreview(); else if (trimEd) closeTrim(); },
+    leave: leaveScreen,
+  };
 }

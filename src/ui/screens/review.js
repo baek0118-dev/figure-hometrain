@@ -1,7 +1,7 @@
 // 일요일 점검 · 다음 주 계획 — docs/plans/2026-12-27-week-plan-plan.md. 일요일 메뉴의 카드에서 연다.
 // 적은 글은 이 기기와 백업 파일에만 둔다(settings.weeks). AI 요청에는 넣지 않는다.
 import { esc, PLACE_KO } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 import { addDays, weekday } from '../../domain/dates.js';
 import { dayPlan } from '../../domain/schedule.js';
 import { weekStartOf } from '../../domain/load.js';
@@ -83,10 +83,11 @@ export function mountReview(el, { repo, today, weather }) {
       <div class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[760px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
           <div class="flex items-center gap-3">
+            ${backBtn('rclose')}
             <div class="flex-1 min-w-0">${label(`${md(cur.next)}요일부터 한 주`)}
               <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">이번 주 점검 · 다음 주 계획</div></div>
-            <button data-action="rclose" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
+          ${cur.warned ? '<div class="text-lg font-semibold text-[color:var(--prep)]">쓴 글이 사라져요. 나갈까? 나가려면 뒤로를 한 번 더 눌러 줘</div>' : ''}
           <div class="flex flex-col gap-2">${label('1. 이번 주 실제로 한 시간 (기록에서 미리 채움)')}
             <div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-lg"><span class="flex items-center gap-3">빙상${hours('iceHours', cur.iceHours)}시간</span><span class="flex items-center gap-3">지상${hours('groundHours', cur.groundHours)}시간</span>
               <span class="text-base text-muted">앱 운동 ${cur.pre.done}/${cur.pre.planned}일</span></div></div>
@@ -126,10 +127,17 @@ export function mountReview(el, { repo, today, weather }) {
     close({ saved: true });
   }
 
+  function back() {
+    if (!cur) return;
+    if (cur.dirty && !cur.warned) { cur.warned = true; render(); el.firstElementChild.scrollTop = 0; return; }
+    close({ saved: false });
+  }
+
   el.addEventListener('input', e => {
     const ref = e.target.dataset?.ref;
     if (!cur || !ref) return;
     cur[ref] = e.target.value;
+    cur.dirty = true; cur.warned = false;
   });
   // 추천 양은 칸을 다 쓰고 나왔을 때 다시 그림 (쓰는 중에 그리면 한글 입력·받아쓰기가 끊김)
   el.addEventListener('change', e => { if (cur && ['pain', 'iceHours', 'groundHours'].includes(e.target.dataset?.ref)) later(cur); });
@@ -138,7 +146,7 @@ export function mountReview(el, { repo, today, weather }) {
     if (!b || b.disabled || !cur) return;
     const v = b.dataset.value;
     switch (b.dataset.action) {
-      case 'rclose': close({ saved: false }); return;
+      case 'rclose': back(); return;
       case 'rsave': save(); return;
       case 'rtired': cur.tired = Number(v); break;
       case 'rwed': cur.wedIce = v === '1'; break;
@@ -150,5 +158,5 @@ export function mountReview(el, { repo, today, weather }) {
     render();
   });
 
-  return { open, isOpen: () => !!cur };
+  return { open, isOpen: () => !!cur, back };
 }

@@ -1,6 +1,6 @@
 // 아이의 마일리지 선물 창 — 계획 2026-12-27-coupons-plan 4. 스탯의 '쌓인 훈련 시간' 카드에서 연다(#journal 자리를 같이 씀).
 import { esc } from '../format.js';
-import { icon } from '../icons.js';
+import { backBtn } from '../icons.js';
 import { mileage } from '../../domain/mileage.js';
 import { tapGuard } from '../tap-guard.js';
 import { wallet, canRequest, missing } from '../../domain/coupons.js';
@@ -30,10 +30,10 @@ export function mountCoupons(el, { store, repo, today, sync = null }) {
       <div class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[760px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4">
           <div class="flex items-center gap-3">
+            ${backBtn('coupon-close')}
             <div class="flex-1 min-w-0"><div class="text-base font-semibold text-muted">쓸 수 있는 점수</div>
               <div class="text-[40px] leading-tight font-bold tracking-tight nums">${num(w.available)}점</div>
               ${w.waiting ? `<div class="text-base text-muted nums">이 중 ${num(w.waiting)}점은 확인을 기다리고 있어</div>` : ''}</div>
-            <button data-action="coupon-close" class="h-12 w-12 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
           ${unsent ? '<div class="text-base font-semibold text-[color:var(--prep)]">아직 서버에 못 올렸어</div>' : ''}
           ${error ? `<div class="text-lg font-semibold text-[color:var(--prep)]">${error}</div>` : ''}
@@ -74,5 +74,5 @@ export function mountCoupons(el, { store, repo, today, sync = null }) {
   store.subscribe((st, prev) => {
     if (drawn != null && (st.recordsTick !== prev.recordsTick || st.syncTick !== prev.syncTick)) render();
   });
-  return { open };
+  return { open, isOpen: () => drawn != null, back: close };
 }

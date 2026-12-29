@@ -10,14 +10,14 @@ import { STICKMAN_CSS, poseSvg } from '../components/stickman.js';
 import { createFigure } from '../components/figure.js';
 import { UI, motionFactor, repDisplay, phaseOf } from '../uiconfig.js';
 import { esc } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 
 const PHASE = {
   work: { label: '운동해요', color: 'var(--work)', on: 'var(--on-phase)', next: '다 했어요' },
   rest: { label: '쉬어요', color: 'var(--rest)', on: 'var(--on-phase)', next: '바로 시작' },
   soon: { label: '곧 시작해요', color: 'var(--prep)', on: 'var(--on-prep)', next: '바로 시작' },
 };
-const QUIT_HOLD_MS = 1000;
+
 const REPS_NUDGE_SEC = 120;
 const TICK_MS = 100; // rAF 대신 interval: 화면이 가려져도·사파리가 rAF 를 줄여도 시간·소리는 정확히
 
@@ -88,7 +88,7 @@ const randomTail = () => Math.random().toString(36).slice(2, 8);
 
 export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish, onPhase, music, voice }) {
   let timer = null, steps = [], ticker = null, session = null, figure = null;
-  let lastShownSec = null, lastStep = null, phase = null, videoUrl = null, quitTimer = null, bannerUntil = 0;
+  let lastShownSec = null, lastStep = null, phase = null, videoUrl = null, bannerUntil = 0;
   let clipToken = 0, clipOn = false, clipTrim = {}; // clipOn = 캐릭터 대신 편집 영상을 보는 중
   let slow = false, reps = 0, figKey = '', stripKey = '', veilAt = 0;
   const now = () => performance.now() * speed;
@@ -96,10 +96,10 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
   el.innerHTML = `
     <style>${STICKMAN_CSS}${LAYOUT_CSS}</style>
     <div class="pl-top shrink-0 px-6 portrait:px-3 short:px-3 flex items-center gap-4 portrait:gap-3">
+      ${backBtn('quit', 'relative z-40')}
       <button data-action="pause" class="h-12 short:h-10 w-12 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="일시정지">${icon('pause')}</button>
       <div data-ref="strip" class="pl-strip" aria-label="오늘 운동"></div>
       <div data-ref="where" class="pl-where text-[15px] font-semibold text-muted nums whitespace-nowrap truncate"></div>
-      <button data-action="quit" class="h-11 short:h-10 px-3.5 shrink-0 rounded-xl bg-surface2 text-[15px] font-semibold text-muted select-none whitespace-nowrap flex items-center gap-1.5" aria-label="그만하기 (길게 누르기)">${icon('x')}<span data-ref="quitT">길게 눌러 끝내요</span></button>
     </div>
     <div data-ref="banner" class="hidden mx-6 portrait:mx-3 mb-2 px-4 py-2 short:py-1 rounded-xl text-base short:text-sm font-semibold bg-prep text-onprep text-center"></div>
     <div class="pl-main">
@@ -140,8 +140,9 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     <div data-ref="veil" class="pl-veil"></div>
     <div data-ref="paused" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center gap-8" style="background:color-mix(in srgb, var(--bg) 94%, transparent)">
       <div class="kicker">Paused</div>
-      <div class="text-5xl portrait:text-4xl font-bold tracking-tight text-center px-4">잠깐 멈췄어요</div>
+      <div class="text-5xl portrait:text-4xl font-bold tracking-tight text-center px-4">그만할까?</div>
       <button data-action="resume" class="h-24 px-14 rounded-[28px] bg-ink text-bg text-4xl font-bold flex items-center gap-4">${icon('play')}계속하기</button>
+      <button data-action="stop" class="h-16 shrink-0 px-8 rounded-2xl bg-surface2 text-xl font-bold">여기까지 하고 끝내기</button>
       <div data-ref="againHint" class="text-xl portrait:text-lg short:text-base font-semibold text-muted text-center px-4">위에서 한 운동을 누르면 1세트 더 해요</div>
     </div>`;
   const $ = r => el.querySelector(`[data-ref="${r}"]`);
@@ -475,25 +476,19 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     if (!b || !timer) return;
     const act = b.dataset.action;
     if (act === 'next') goNext();
-    else if (act === 'quit') {
-      $('quitT').textContent = '계속 누르면 끝나요…';
-      quitTimer = setTimeout(() => finish('partial'), QUIT_HOLD_MS);
-    }
   });
-  const cancelQuit = () => {
-    if (quitTimer) { clearTimeout(quitTimer); quitTimer = null; }
-    const q = $('quitT');
-    if (q) q.textContent = '길게 눌러 끝내요';
-  };
-  el.addEventListener('pointerup', cancelQuit);
-  el.addEventListener('pointercancel', cancelQuit);
-  el.addEventListener('pointerleave', cancelQuit);
+  const pause = () => { timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); };
+  const resume = () => { timer.resume(); music?.resume(); $('paused').classList.add('hidden'); playFigure(true); };
+  // 뒤로: 멈추고 묻는다. 묻는 화면에서 또 누르면 계속
+  const back = () => { if (!timer) return; if ($('paused').classList.contains('hidden')) pause(); else resume(); };
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || !timer) return;
     const act = b.dataset.action;
-    if (act === 'pause') { timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); }
-    if (act === 'resume') { timer.resume(); music?.resume(); $('paused').classList.add('hidden'); playFigure(true); }
+    if (act === 'pause') pause();
+    if (act === 'resume') resume();
+    if (act === 'quit') back();
+    if (act === 'stop') finish('partial');
     if (act === 'slow') { slow = !slow; setSlowBtn(); setRate($('clip').querySelector('video')); playFigure(); }
     if (act === 'video') toggleClip();
     if (act === 'again') oneMore(+b.dataset.item);
@@ -502,5 +497,5 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
   // 앱 전환 뒤 돌아오면 소리 다시 켜기 시도
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && timer && audio.needsUnlock()) banner('화면을 한 번 탭하면 소리가 나요', 6000); });
 
-  return { begin, isRunning: () => !!timer, debug: () => ({ state: timer?.state(), session, reps, slow, figure: figure?.mode() }) };
+  return { begin, back, isRunning: () => !!timer, debug: () => ({ state: timer?.state(), session, reps, slow, figure: figure?.mode() }) };
 }

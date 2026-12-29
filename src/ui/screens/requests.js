@@ -1,7 +1,7 @@
 // 의견 상자 창 — docs/specs/2026-12-27-requests-inbox-design.md. 메뉴·가족 화면 머리의 '의견' 단추로 연다.
 // 적은 글은 이 기기에만 두고, 'Claude에게 보내기'로 공유 창·복사 → 어른이 프로젝트 채팅에 붙여 넣는다(공개 저장소엔 안 감).
 import { esc } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 import { REQUEST_KINDS, REQUEST_MAX, requestsText, designText, pinPlace, decisionText, readDecisions } from '../../domain/requests.js';
 import { DESIGN_VIEWS, DESIGN_ROUNDS, designImg } from '../../data/designs.js';
 import { LEVELS, CARDS, MOCK_CSS, WHYS, OTHER } from '../../data/decisions.js';
@@ -22,7 +22,7 @@ const md = at => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDa
 
 export function mountRequests(el, { repo, today, isAdmin = () => false, version = async () => '', share = navigator.share?.bind(navigator), copy = t => navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('no clipboard')) }) {
   let open = false, kind = 'idea', msg = '', manual = '', ver = '';
-  let text = '', say = '', view = 'today', pick = '', mode = 'like', pins = [], rec = null, way = 'cards', cardId = '', choice = '', whys = [], cardSay = '', drafts = {}; // 쓰는 중인 것 — 저장 안 함
+  let warned = null, text = '', say = '', view = 'today', pick = '', mode = 'like', pins = [], rec = null, way = 'cards', cardId = '', choice = '', whys = [], cardSay = '', drafts = {}; // 쓰는 중인 것 — 저장 안 함
   const round = DESIGN_ROUNDS.at(-1);
 
   const unsent = () => repo.opinions().filter(q => q.status === 'new');
@@ -149,10 +149,11 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
       <div data-ref="scroll" class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[1000px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
           <div class="flex items-center gap-3">
+            ${backBtn('qclose')}
             <div class="flex-1 min-w-0"><div class="text-base short:text-sm font-semibold text-muted">앱을 더 좋게</div>
               <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">의견 상자</div></div>
-            <button data-action="qclose" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
+          ${warned !== null && warned === text ? '<div class="text-lg font-semibold text-[color:var(--prep)]">쓴 글이 사라져요. 나갈까? 나가려면 뒤로를 한 번 더 눌러 줘</div>' : ''}
           <div class="flex gap-1 p-1 rounded-2xl bg-surface2">${Object.keys(REQUEST_KINDS).map(tab).join('')}</div>
           ${kind === 'design' ? `<style>${MOCK_CSS}</style><div class="flex gap-1 p-1 rounded-2xl bg-surface2">${[['cards', '결정 카드'], ['full', '화면 통째로 고르기']].map(([v, label]) => `<button data-action="qway" data-value="${v}" aria-pressed="${v === way}" class="flex-1 h-11 rounded-xl text-base font-semibold ${v === way ? 'bg-surface shadow' : 'text-muted'}">${label}</button>`).join('')}</div>` : ''}
           ${inCards() && !msg.startsWith('!') ? note : ''}
@@ -198,6 +199,15 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     if (open) { read(); draw(); }
   }
 
+  // 카드 안에서는 모음으로. 안 보낸 글은 open() 에서 비우므로 한 번 알리고 닫는다
+  function back() {
+    if (!open) return;
+    read(); stopMic();
+    if (inCards() && cardId) { openCard(''); msg = ''; draw(true); return; }
+    if (text.trim() && warned !== text) { warned = text; draw(true); return; }
+    close();
+  }
+
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || !open || b.disabled) return;
@@ -207,7 +217,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     if (action === 'qmic' && listening) { listening.stop(); return; } // onend 가 다시 그린다
     stopMic();
     switch (action) {
-      case 'qclose': close(); return;
+      case 'qclose': back(); return;
       case 'qkind': kind = value; msg = ''; break;
       case 'qadd': if (inCards()) { draw(decide()); return; } add(); break;
       case 'qway': way = value; msg = ''; break;
@@ -267,5 +277,5 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     if (kind === 'design') { say = ''; pick = ''; pins = []; mode = 'like'; view = 'today'; } else text = '';
   }
 
-  return { open: () => { stopMic(); open = true; msg = ''; manual = ''; text = ''; draw(); version().then(v => { ver = v; }, () => {}); }, isOpen: () => open };
+  return { open: () => { stopMic(); open = true; msg = ''; manual = ''; text = ''; warned = null; draw(); version().then(v => { ver = v; }, () => {}); }, isOpen: () => open, back };
 }

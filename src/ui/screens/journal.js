@@ -1,7 +1,7 @@
 // 훈련일지 창 — 설계 2026-12-27-daily-log-design §4.1. 요약·메뉴·스탯(달력)에서 연다.
 // 말로 쓰기 = 아이패드 키보드의 받아쓰기 마이크. 글자만 저장하고, 쓰던 글은 앱이 꺼져도 남는다(초안).
 import { esc, hm } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 import { weekday } from '../../domain/dates.js';
 import { iceMinutesOn } from '../../domain/schedule.js';
 import { MEMO_MAX } from '../../storage/repo.js';
@@ -79,9 +79,9 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
       <div class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[760px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
           <div class="flex items-center gap-3">
+            ${backBtn('jclose')}
             <div class="flex-1 min-w-0"><div class="text-base short:text-sm font-semibold text-muted">${m}월 ${d}일 ${WD[weekday(cur.date)]}요일 훈련일지</div>
               <div class="text-[28px] portrait:text-2xl short:text-xl font-bold tracking-tight">${cur.date === today() ? '오늘' : '이날'} ${admin ? '훈련 기록' : '뭐가 잘 됐어?'}</div></div>
-            <button data-action="jclose" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="닫기">${icon('x')}</button>
           </div>
           ${admin ? (cur.memo ? `<div class="text-lg font-semibold">달력에 보일 짧은 글: ${esc(cur.memo)}</div>` : '') : `<label class="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg short:text-base font-semibold">달력에 보일 짧은 글
             <input data-ref="memo" type="text" maxlength="${MEMO_MAX * 2}" autocomplete="off" placeholder="${MEMO_MAX}자까지" value="${esc(cur.memo)}" class="flex-1 min-w-[220px] h-12 short:h-10 px-4 rounded-2xl bg-surface2 text-xl short:text-lg font-normal" style="-webkit-user-select:text;user-select:text"></label>`}
@@ -119,6 +119,13 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     close({ saved: true, stamped: firstStamp });
   }
 
+  function back() {
+    if (!cur) return;
+    if (draftLost && !warned) { readNote(); keepDraft(); }
+    if (draftLost && !warned) { warned = true; error = '저장 공간이 부족해서 지금 닫으면 글이 사라져요. 그래도 닫으려면 한 번 더 눌러 줘'; render(); return; }
+    close({ saved: false, stamped: false });
+  }
+
   el.addEventListener('input', e => {
     if (!cur) return;
     const t = e.target, isMemo = t?.dataset?.ref === 'memo';
@@ -130,10 +137,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     const b = e.target.closest('[data-action]');
     if (!b || !cur) return;
     switch (b.dataset.action) {
-      case 'jclose':
-        if (draftLost && !warned) { readNote(); keepDraft(); }
-        if (draftLost && !warned) { warned = true; error = '저장 공간이 부족해서 지금 닫으면 글이 사라져요. 그래도 닫으려면 한 번 더 눌러 줘'; render(); break; }
-        close({ saved: false, stamped: false }); break;
+      case 'jclose': back(); break;
       case 'jice':
         cur.iceMin = stepIce(cur.iceMin, Number(b.dataset.value), cur.plan);
         cur.touched.iceMin = true; readNote(); keepDraft();
@@ -146,5 +150,5 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     }
   });
 
-  return { open, isOpen: () => !!cur };
+  return { open, isOpen: () => !!cur, back };
 }

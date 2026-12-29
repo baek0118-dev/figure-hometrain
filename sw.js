@@ -1,6 +1,6 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-42e3fb42f416';
+const VERSION = 'v-934a76e042a7';
 const FILES = [
   "./",
   "index.html",
@@ -242,6 +242,7 @@ const FILES = [
   "src/sync/cloud.js",
   "src/sync/config.js",
   "src/sync/sync.js",
+  "src/ui/back.js",
   "src/ui/components/figure.js",
   "src/ui/components/stickman.js",
   "src/ui/format.js",

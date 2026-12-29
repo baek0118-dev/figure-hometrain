@@ -1,6 +1,6 @@
 // 피겨 공부 — 글·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제는 이 기기에만 저장한다.
 import { esc } from '../format.js';
-import { icon } from '../icons.js';
+import { icon, backBtn } from '../icons.js';
 import { GUIDES } from '../../data/study/guides.js';
 import { COMICS } from '../../data/study/comics.js';
 import { TOPICS, CARDS, QUIZ } from '../../data/study/study.js';
@@ -25,7 +25,7 @@ const btn = (action, arg, text, cls = PLAIN) => `<button data-action="${action}"
 const row = (action, arg, text, sub = '') => `<button data-action="${action}" data-arg="${arg}" class="w-full min-h-[56px] py-2.5 border-t border-line flex items-center gap-3 text-left text-[17px] font-semibold"><span class="flex-1">${text}</span>${sub ? `<span class="shrink-0 text-sm font-medium text-muted">${sub}</span>` : ''}<span class="text-muted">${icon('chevronRight')}</span></button>`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function mountStudy(el, { store, local }) {
+export function mountStudy(el, { store, local, leave = () => store.set({ screen: 'menu' }) }) {
   // stack: 뒤로 가기용으로 지나온 화면과 스크롤 자리를 쌓는다
   let view, stack;
   const saved = () => ({ known: {}, wrong: {}, ...local.get('study', {}) });
@@ -132,7 +132,7 @@ export function mountStudy(el, { store, local }) {
     const tab = TABS[view.page] && !view.key ? view.page : null;
     el.innerHTML = `
       <header class="min-h-[76px] short:min-h-[60px] shrink-0 px-6 portrait:px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button data-action="back" class="h-12 pl-3 pr-4 rounded-xl text-base font-semibold bg-surface2 flex items-center gap-1.5">${icon('back')}${stack.length ? '뒤로' : '메뉴'}</button>
+        ${backBtn()}
         <div class="text-[28px] short:text-2xl font-bold tracking-tight">피겨 공부</div>
         ${tab ? `<div class="seg ml-auto narrow:ml-0 narrow:w-full">${Object.entries(TABS).map(([k, t]) => `<button data-action="tab" data-arg="${k}" aria-pressed="${k === tab}" class="flex-1 h-11 px-4 text-base ${k === tab ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}
       </header>
@@ -146,7 +146,7 @@ export function mountStudy(el, { store, local }) {
 
   const act = {
     back() {
-      if (!stack.length) return store.set({ screen: 'menu' });
+      if (!stack.length) return leave();
       const [v, top] = stack.pop();
       swap(v, top);
     },
@@ -180,4 +180,5 @@ export function mountStudy(el, { store, local }) {
   store.subscribe((st, prev) => {
     if (st.screen === 'study' && prev.screen !== 'study') { view = { page: 'guides' }; stack = []; render(); }
   });
+  return { isOpen: () => !!stack?.length, back: () => act.back() };
 }

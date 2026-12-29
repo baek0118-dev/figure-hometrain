@@ -11,6 +11,7 @@ import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
 import { buildPicks, choosePick } from './domain/picks.js';
+import { createBack, parentOf, cameFrom } from './ui/back.js';
 import { mountStart } from './ui/screens/start.js';
 import { keepText } from './ui/sync-text.js';
 import { mountRecords } from './ui/screens/records.js';
@@ -175,8 +176,8 @@ mountStart(screens.start, {
     store.set({ screen: 'records' });
   },
 });
-mountRecords(screens.records, { store, repo });
-mountStudy(screens.study, { store, local });
+mountRecords(screens.records, { store, repo, leave: () => leaveScreen() });
+const study = mountStudy(screens.study, { store, local, leave: () => leaveScreen() });
 
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
@@ -193,7 +194,7 @@ const opinions = mountRequests(document.getElementById('journal'), { repo, today
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, keep, journal,
   onEvaluated: session => { coach.afterSession(session).then(r => store.set({ aiStatus: r.status })).catch(() => {}); },
-  onDone: () => { rebuildPlan(); store.set({ screen: 'stats' }); },
+  onDone: () => { rebuildPlan(); store.set({ screen: 'stats' }); from = null; },
 });
 
 const player = mountPlayer(screens.player, {
@@ -206,7 +207,7 @@ const player = mountPlayer(screens.player, {
   },
 });
 
-mountMenu(screens.menu, {
+const menu = mountMenu(screens.menu, {
   store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, home,
   onPick: id => {
     local.set('pick', { date: today(), id });
@@ -220,9 +221,9 @@ mountMenu(screens.menu, {
 });
 
 const coupons = mountCoupons(document.getElementById('journal'), { store, repo, today, sync });
-mountStats(screens.stats, { store, repo, today, journal, coupons, home });
+mountStats(screens.stats, { store, repo, today, journal, coupons, home, leave: () => leaveScreen() });
 const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
-mountSettings(screens.settings, { store, repo, local, audio, media, ai, coach, today, rebuildPlan, backup, sync, cloud, home, music, voice });
+const settings = mountSettings(screens.settings, { store, repo, local, audio, media, ai, coach, today, rebuildPlan, backup, sync, cloud, home, leave: () => leaveScreen(), music, voice });
 
 store.subscribe((st, prev) => { if (st.syncTick !== prev.syncTick) evaluate.refreshKeep(); });
 
@@ -258,6 +259,32 @@ if ('serviceWorker' in navigator) {
 }
 // 기록이 지워지지 않게 저장소 유지 요청 (홈 화면 앱이면 대개 허용)
 navigator.storage?.persist?.().then(ok => store.set({ persisted: ok })).catch(() => {});
+
+// 뒤로: 화면의 단추와 기기 뒤로가기가 같은 규칙 (설계서 4절)
+let from = null; // 메뉴·가족에서 들어온 화면은 온 곳으로 돌아간다
+const parent = () => parentOf(store.get().screen, { from, home: home(), admin: isAdmin() });
+const leaveScreen = () => store.set({ screen: parent() });
+const on = name => store.get().screen === name;
+const back = createBack({
+  layers: [ // 위에 겹친 것부터
+    coupons, opinions, review, journal, evaluate,
+    { isOpen: () => on('player') && player.isRunning(), back: () => player.back() },
+    { isOpen: () => on('menu') && menu.isOpen(), back: () => menu.back() },
+    { isOpen: () => on('settings') && settings.isOpen(), back: () => settings.back() },
+    { isOpen: () => on('study') && study.isOpen(), back: () => study.back() },
+  ],
+  atRoot: () => parent() === null,
+  leave: () => (on('settings') ? settings.leave() : leaveScreen()),
+  history,
+});
+store.subscribe((st, prev) => {
+  if (st.screen !== prev.screen) from = cameFrom(prev.screen);
+  back.sync();
+});
+const watch = new MutationObserver(back.sync); // 창은 store 를 안 거치고 열고 닫힌다
+for (const node of [document.getElementById('journal'), document.getElementById('modal'), screens.menu, screens.settings, screens.study]) watch.observe(node, { childList: true, subtree: true });
+window.addEventListener('popstate', back.onPop);
+back.sync();
 
 // 디버그·검증용 손잡이
 window.__app = { store, repo, local, audio, wake, today, player, evaluate, ai, coach, sync };

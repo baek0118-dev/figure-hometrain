@@ -37,3 +37,8 @@ export function icon(name, cls = '') {
 
 // 블록 색 점(테마별 색은 index.html 의 --cat-*)
 export const catDot = (cat, size = 10) => `<span class="inline-block shrink-0 rounded-full" style="width:${size}px;height:${size}px;background:var(--cat-${cat}, var(--muted))"></span>`;
+
+// 모든 창·화면 왼쪽 위의 같은 단추
+export function backBtn(action = 'back', extra = '') {
+  return `<button data-action="${action}" class="h-16 short:h-11 shrink-0 flex items-center gap-1 pl-3 pr-5 rounded-full bg-surface2 text-lg font-bold active:scale-95 ${extra}">${icon('back')}뒤로</button>`;
+}

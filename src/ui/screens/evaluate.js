@@ -4,7 +4,7 @@ import { byId } from '../../data/exercises.js';
 import { sessionXp, rebuildStats } from '../../domain/xp.js';
 import { milestones, partialMessage } from '../../domain/cheer.js';
 import { CAT_KO, esc, minutes, plain } from '../format.js';
-import { icon, catDot } from '../icons.js';
+import { icon, catDot, backBtn } from '../icons.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 import { stickerBoard, hasSticker } from '../../domain/sticker.js';
 
@@ -112,7 +112,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     el.innerHTML = `
       <div class="fixed inset-0 z-50 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="relative w-[1060px] max-w-[96vw] min-h-[600px] portrait:min-h-0 short:min-h-0 max-h-[96%] overflow-y-auto rounded-[36px] bg-surface shadow-2xl p-10 portrait:p-5 portrait:pt-20 short:p-4 short:pt-4 flex flex-col items-center justify-center gap-8 short:gap-3 text-center">
-          ${step === 2 ? `<button data-action="back" class="absolute left-6 top-6 short:left-3 short:top-3 h-14 w-14 short:h-11 short:w-11 rounded-2xl bg-surface2 text-2xl flex items-center justify-center" aria-label="뒤로">${icon('back')}</button>` : ''}
+          ${step > 1 ? backBtn('back', 'absolute left-6 top-6 short:left-3 short:top-3') : ''}
           ${body}
         </div>
       </div>`;
@@ -140,6 +140,13 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     render();
   }
 
+  // 1단계는 남아야 다음에 다시 안 묻는다 — 뒤로 없음. 3단계는 '내 스탯 보기'와 같은 닫기
+  function back() {
+    if (!session || drag || step === 1) return;
+    if (step === 2) { step = 1; render(); return; }
+    const s = session; session = null; render(); onDone(s);
+  }
+
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || b.disabled || !session || drag) return;
@@ -154,7 +161,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
         onEvaluated?.(session);
         step = 3; // 요약
         break;
-      case 'back': step -= 1; break;
+      case 'back': back(); return;
       case 'journal': {
         const s = session;
         journal.open(s.date, r => { if (session === s) { stamped = stamped || r.stamped; render(); } });
@@ -165,7 +172,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
         backup.run().then(r => { if (session === s && BACKUP_MSG[r]) { backupMsg = BACKUP_MSG[r]; render(); } });
         return;
       }
-      case 'close': { const s = session; session = null; render(); onDone(s); return; }
+      case 'close': back(); return;
       default: break;
     }
     render();
@@ -203,5 +210,5 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
   el.addEventListener('pointercancel', e => drop(e, true));
   el.addEventListener('lostpointercapture', e => drop(e, true));
 
-  return { open, refreshKeep, isOpen: () => !!session };
+  return { open, refreshKeep, isOpen: () => !!session, back };
 }
