@@ -8,6 +8,7 @@ import { ICE_WEEK, iceWeeks, typedIce } from '../domain/load.js';
 import { mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
 import { AREAS } from '../domain/weather.js';
 import { REQUEST_KINDS, REQUEST_MAX } from '../domain/requests.js';
+import { RECIPE_MAX, RECIPE_NAME_MAX } from '../domain/recipes.js';
 
 const APP = 'yuha-figure-hometrain';
 export const MEMO_MAX = 20;
@@ -66,6 +67,10 @@ const COUPONS = {
   requests: d => couponDoc(d) && typeof d.gift === 'string' && typeof d.name === 'string' && isCost(d.cost)
     && isDate(d.date) && optional(d.cancelled, v => typeof v === 'boolean'),
   answers: d => couponDoc(d) && typeof d.ok === 'boolean' && isCost(d.cost, 0) && typeof d.name === 'string',
+  // 모르는 동작 번호도 남긴다 (새 판에서 만든 레시피를 옛 판이 버리지 않게)
+  recipes: d => couponDoc(d) && typeof d.name === 'string' && !!d.name.trim() && [...d.name].length <= RECIPE_NAME_MAX
+    && Array.isArray(d.items) && d.items.length > 0 && d.items.length <= RECIPE_MAX && d.items.every(isId) && new Set(d.items).size === d.items.length
+    && Number.isFinite(d.createdAt) && optional(d.off, v => typeof v === 'boolean'),
   // 의견 상자(만들고 싶은 기능·불편한 점) — 서버 문서 q_<id>. 깃허브(공개)에는 안 감
   opinions: d => couponDoc(d) && d.kind in REQUEST_KINDS && typeof d.text === 'string' && !!d.text.trim() && d.text.length <= REQUEST_MAX
     && Number.isFinite(d.at) && OPINION_STATUS.includes(d.status) && ['kid', 'admin'].includes(d.by),
@@ -187,7 +192,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
   function syncData() {
     const s = store.get('settings', {}), at = store.get('settingsAt', {});
     const shared = Object.fromEntries(sharedKeys(s, at).map(k => [k, { v: s[k] ?? null, t: at[k] ?? 0 }]));
-    return mergeRecords({ sessions: sessions(), days: days(), shared, gifts: gifts(), requests: requests(), answers: answers(), opinions: store.get('opinions', {}) },
+    return mergeRecords({ sessions: sessions(), days: days(), shared, gifts: gifts(), requests: requests(), answers: answers(), opinions: store.get('opinions', {}), recipes: store.get('recipes', {}) },
       { sessions: [], days: {}, shared: store.get('settingsOther', {}) });
   }
 
@@ -231,6 +236,14 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     const at = stamp(...opinions().map(q => q.at));
     return putCoupon('opinions', { id: `q${newId()}`, kind, text: typeof text === 'string' ? text.trim() : '', at, status: 'new', by: by === 'kid' ? 'kid' : 'admin' });
   }
+  // 나만의 레시피 — 치운 것도 off 로 남긴다 (다른 기기에서 되살아나지 않게)
+  const recipes = () => Object.values(store.get('recipes', {}));
+  function saveRecipe({ id = newId(), name, items, off } = {}) {
+    const old = store.get('recipes', {})[id];
+    const doc = { ...old, id, name: String(name ?? '').trim(), items, createdAt: old?.createdAt ?? stamp(...recipes().map(r => r.createdAt)), ...(off == null ? {} : { off }) };
+    const r = putCoupon('recipes', doc);
+    return r.ok ? { ...r, id } : r;
+  }
   function markOpinions(ids, status) {
     const all = store.get('opinions', {}), hit = ids.filter(id => all[id]);
     if (!OPINION_STATUS.includes(status) || !hit.length) return { ok: false, error: 'invalid' };
@@ -252,6 +265,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
       requests: requests(),
       answers: answers(),
       opinions: store.get('opinions', {}),
+      recipes: store.get('recipes', {}),
     };
   }
 
@@ -313,9 +327,9 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
 
   const told = f => (...a) => { const r = f(...a); if (r.ok) onWrite(); return r; };
   return {
-    sessions, days, day, progress, stats, settings, gifts, requests, answers, opinions, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
+    sessions, days, day, progress, stats, settings, gifts, requests, answers, opinions, recipes, syncData, mergeIn, exportJson, rebuild, imports: () => imports,
     saveSession: told(saveSession), saveDay: told(saveDay), stampDay: told(stampDay), saveSettings: told(saveSettings), importJson: told(importJson),
     saveGift: told(saveGift), requestGift: told(requestGift), cancelRequest: told(cancelRequest), answerRequest: told(answerRequest),
-    saveOpinion: told(saveOpinion), markOpinions: told(markOpinions),
+    saveOpinion: told(saveOpinion), markOpinions: told(markOpinions), saveRecipe: told(saveRecipe),
   };
 }

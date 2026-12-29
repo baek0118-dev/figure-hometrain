@@ -11,6 +11,7 @@ import { stageFor } from '../../data/level2.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 import { trailDeco } from './records.js';
+import { createRecipeSheets, saveAsRecipe } from '../recipeSheets.js';
 
 const SHORT_OPTIONS = [[null, '평소'], [25 * 60, '25분'], [15 * 60, '15분']];
 const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 담겨 있어요', unknown: '담을 수 없는 동작이에요', noImpact: '오늘은 점프 쉬는 날이야', notYet: '아직 배우기 전 동작이에요', notInTable: '이번 주 점프 표에 없어요' };
@@ -21,7 +22,8 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
-  let sheet = null; // 첫 화면에서 연 창: 'alerts' | 'picks' | 'change' (바꾸기 창 editSlot 은 이 위에 뜬다)
+  let sheet = null; // 첫 화면에서 연 창: 'alerts' | 'picks' | 'change' | 'recipes' (바꾸기 창 editSlot 은 이 위에 뜬다)
+  let savedMenu = null; // 바꾸기 창에서 방금 레시피로 담은 본운동 — 두 번 눌러도 하나만
   let drag = null; // 끌어 옮기는 중인 줄 — 이 동안은 다시 그리지 않는다
   const flash = msg => {
     toast = msg;
@@ -183,10 +185,19 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
           ${backBtn(close)}
           <div class="flex-1 min-w-0"><div class="kicker flex items-center gap-2">${kicker}</div>
             <div class="text-2xl font-bold tracking-tight">${title}</div></div>
-          ${done ? `<button data-action="${close}" class="h-14 px-6 rounded-2xl bg-ink text-bg text-lg font-bold flex items-center gap-2">${icon('check')}다 했어</button>` : ''}
+          ${done === true ? `<button data-action="${close}" class="h-14 px-6 rounded-2xl bg-ink text-bg text-lg font-bold flex items-center gap-2">${icon('check')}다 했어</button>` : done || ''}
         </div>
         <div data-ref="cards" class="scroll-y min-h-0 flex flex-col gap-2 pr-1">${body}</div>
       </div></div>`;
+
+  const recipes = createRecipeSheets({ repo, store, today, sheetFrame, flash, rebuildPlan });
+  const mainIds = plan => plan.items.filter(i => i.block === 'main').map(i => i.exerciseId);
+  const saveBtn = plan => {
+    const ids = mainIds(plan);
+    if (!ids.length) return '';
+    const done = savedMenu === ids.join();
+    return `<button data-action="saveRecipe" ${done ? 'disabled' : ''} class="shrink-0 h-16 short:h-14 px-5 rounded-xl bg-surface2 text-lg font-semibold flex items-center justify-center gap-2">${icon(done ? 'check' : 'book')}${done ? '레시피에 담았어' : '레시피로 저장'}</button>`;
+  };
 
   // 바꾸기 창: 이 블록 동작 빼기 + 같은 종류 보관함에서 담기
   function editSheet(st) {
@@ -226,16 +237,17 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   const changeSheet = st => sheetFrame('closeSheet', 'Change', '바꾸기', `
           <div class="shrink-0 flex flex-wrap gap-3">${conditions(st, 'h-16 px-4 short:h-11 short:px-3 text-lg short:text-base')}</div>
           <div class="shrink-0 flex items-center gap-6 flex-wrap py-1">${stats(st.plan)}${trimBtn(st.plan)}</div>
-          ${pathView(st.plan)}`, true);
+          ${pathView(st.plan)}${saveBtn(st.plan)}`, true);
 
   // 오늘의 운동 카드: 무엇을, 얼마나, 어디서
   function todayCard(st) {
     const { plan } = st;
-    const title = st.picks.find(p => p.id === st.pick?.id)?.title;
+    const title = st.recipeName ?? st.picks.find(p => p.id === st.pick?.id)?.title;
     return `<div class="card shrink-0 my-auto rounded-[28px] px-8 py-8 portrait:px-6 short:px-4 short:py-3 flex flex-col gap-3 short:gap-1.5">
           ${title ? '<div class="text-lg short:text-base font-semibold text-muted">오늘의 운동</div>' : ''}
           <div class="text-[40px] portrait:text-[34px] short:text-2xl font-bold tracking-tight leading-tight break-keep">${esc(title ?? '오늘의 운동')}</div>
           <div class="text-2xl short:text-lg font-semibold nums"><span class="${plan.overTime ? 'text-[color:var(--prep)]' : ''}">${minutes(plan.totalSec)}분</span> · 동작 ${plan.items.length}개 · ${st.places.map(p => PLACE_KO[p]).join('·')}</div>
+          ${st.recipeNote ? `<div class="text-lg short:text-base font-semibold text-[color:var(--prep)] break-keep">${esc(st.recipeNote)}</div>` : ''}
           <div class="flex items-center gap-2 flex-wrap empty:hidden">${badges(plan, title)}</div>
           ${plan.aiMeta?.focus ? `<div class="text-lg short:text-base font-semibold text-muted">이번 주 초점 · ${esc(plan.aiMeta.focus)}</div>` : ''}
         </div>`;
@@ -244,6 +256,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   function overlays(st, list) {
     return `${sheet === 'alerts' ? sheetFrame('closeSheet', 'Notice', '알림', list.slice(1).join('')) : ''}
       ${sheet === 'picks' ? picksSheet(st) : ''}${sheet === 'change' ? changeSheet(st) : ''}
+      ${recipes.html(sheet === 'recipes')}
       ${editSlot != null ? editSheet(st) : ''}
       ${toast ? `<div class="fixed z-50 left-1/2 -translate-x-1/2 bottom-32 px-6 py-4 rounded-2xl bg-ink text-bg text-xl font-semibold">${esc(toast)}</div>` : ''}`;
   }
@@ -272,17 +285,23 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (drag) return; // 끄는 동안 다시 그리면 손잡이가 사라진다 — 놓을 때 그린다
     const st = store.get();
     if (!st.plan) return;
-    const scrolled = el.querySelector('[data-ref="cards"]')?.scrollTop ?? 0;
-    const keepScroll = () => { const cards = el.querySelector('[data-ref="cards"]'); if (cards) cards.scrollTop = scrolled; };
+    const scrolled = [...el.querySelectorAll('[data-ref="cards"]')].map(c => c.scrollTop);
+    const typing = document.activeElement?.dataset?.ref === 'recipeName' ? document.activeElement : null;
+    const caret = typing && [typing.selectionStart, typing.selectionEnd];
+    const keepScroll = () => {
+      el.querySelectorAll('[data-ref="cards"]').forEach((c, i) => { c.scrollTop = scrolled[i] ?? 0; });
+      const name = caret && el.querySelector('[data-ref="recipeName"]');
+      if (name) { name.focus({ preventScroll: true }); name.setSelectionRange(...caret); }
+    };
     const plan = st.plan;
     const list = alerts(st);
     if (sheet === 'alerts' && list.length < 2) sheet = null;
     if (sheet === 'picks' && !st.picks.length) sheet = null;
-    if (classic(plan) && (sheet === 'picks' || sheet === 'change')) sheet = null;
+    if (classic(plan) && (sheet === 'picks' || sheet === 'change' || (sheet === 'recipes' && !recipes.isEditing()))) sheet = null;
     if (!plan.slots?.[editSlot]) editSlot = null;
     if (plan.fullRest) { el.innerHTML = restView(st, list); return; }
     if (!classic(plan)) {
-      const more = (action, ico, label) => `<button data-action="${action}" class="flex-1 min-w-0 h-16 short:h-14 px-4 short:px-3 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-xl short:text-base font-bold flex items-center justify-center gap-2 whitespace-nowrap">${icon(ico)}${label}</button>`;
+      const more = (action, ico, label) => `<button data-action="${action}" class="flex-1 min-w-0 h-16 short:h-14 px-4 short:px-2 narrow:px-1 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-xl short:text-base narrow:text-sm font-bold flex items-center justify-center gap-2 short:gap-1 narrow:gap-1 narrow:flex-col whitespace-nowrap">${icon(ico)}${label}</button>`;
       el.innerHTML = shell(`
       ${header(st)}
       <div class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
@@ -291,7 +310,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       </div>
       <div class="shrink-0 flex flex-col short:flex-row gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-3 pb-6 portrait:pb-4 short:pt-1 short:pb-2">
         ${startBtn(plan)}
-        <div class="flex gap-3 short:gap-2 short:flex-1">${st.picks.length ? more('others', 'sparkle', '다른 추천') : ''}${more('change', 'edit', '바꾸기')}</div>
+        <div class="flex gap-3 short:gap-2 short:flex-1">${st.picks.length ? more('others', 'sparkle', '다른 추천') : ''}${more('recipes', 'book', '나만의 레시피')}${more('change', 'edit', '바꾸기')}</div>
       </div>`, overlays(st, list));
       keepScroll();
       return;
@@ -375,6 +394,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
     if (!b || b.disabled) return;
+    if (recipes.click(b.dataset.action, b.dataset)) { render(); return; }
     const st = store.get();
     switch (b.dataset.action) {
       case 'place': {
@@ -421,7 +441,16 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'closeEdit': editSlot = null; render(); break; // 머리의 뒤로와 '다 했어'
       case 'more': sheet = 'alerts'; render(); break;
       case 'others': sheet = 'picks'; render(); break;
-      case 'change': sheet = 'change'; render(); break;
+      case 'change': sheet = 'change'; savedMenu = null; render(); break;
+      case 'recipes': sheet = 'recipes'; render(); break;
+      case 'saveRecipe': {
+        const ids = mainIds(st.plan);
+        if (savedMenu === ids.join()) break;
+        const name = saveAsRecipe(repo, ids);
+        if (name) savedMenu = ids.join();
+        flash(name ? `'${name}'에 담았어` : '저장하지 못했어. 다시 눌러 줘');
+        break;
+      }
       case 'closeSheet': sheet = null; render(); break;
       case 'trim': store.set({ plan: trimToFit(st.plan) }); break;
       case 'restLight': sheet = null; store.set({ restStretch: true, restDismissed: true, loadDismissed: true }); rebuildPlan(); break;
@@ -448,12 +477,14 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     }
   });
 
+  el.addEventListener('input', e => recipes.input(e.target));
+
   store.subscribe((st, prev) => {
-    if (st.screen !== 'menu') { sheet = null; editSlot = null; }
-    if (st.screen === 'menu' && (st.plan !== prev.plan || st.picks !== prev.picks || st.pick !== prev.pick || st.places !== prev.places ||
+    if (st.screen !== 'menu') { sheet = null; editSlot = null; recipes.drop(); }
+    if (st.screen === 'menu' && (st.plan !== prev.plan || st.picks !== prev.picks || st.pick !== prev.pick || st.recipeName !== prev.recipeName || st.recipeNote !== prev.recipeNote || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
       st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
       st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();
   });
-  return { render, isOpen: () => editSlot != null || sheet != null, back: () => { if (editSlot != null) editSlot = null; else sheet = null; render(); } };
+  return { render, isOpen: () => editSlot != null || sheet != null, back: () => { if (recipes.isEditing()) recipes.back(); else if (editSlot != null) editSlot = null; else sheet = null; render(); } };
 }

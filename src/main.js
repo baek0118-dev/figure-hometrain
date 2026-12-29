@@ -10,7 +10,8 @@ import { createVoice } from './engine/voice.js';
 import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
-import { buildPicks, choosePick } from './domain/picks.js';
+import { todayMenu } from './domain/picks.js';
+import { liveRecipes } from './domain/recipes.js';
 import { createBack, parentOf, cameFrom } from './ui/back.js';
 import { mountStart } from './ui/screens/start.js';
 import { keepText } from './ui/sync-text.js';
@@ -74,7 +75,11 @@ const cloud = createCloud({ config: FIREBASE, local });
 const isAdmin = () => !sandbox && cloud.account()?.role === 'admin';
 const home = () => (isAdmin() ? 'family' : store.get().plan ? 'menu' : 'start'); // 메뉴를 아직 안 짰으면(관리자가 로그아웃) 첫 화면
 // 메뉴를 짤 때 쓰는 것 전부(도장·일지 확인은 메뉴와 상관없음). 달라지면 새로 짠다
-const planKey = () => planKeyOf(repo.settings(), repo.sessions());
+const planKey = () => {
+  const id = store.get().pick?.id;
+  const r = liveRecipes(repo.recipes()).find(x => `recipe-${x.id}` === id); // 고른 레시피를 고치거나 치웠을 때도
+  return planKeyOf(repo.settings(), repo.sessions()) + JSON.stringify(r ? [r.name, r.items] : null);
+};
 let plannedFor = null; // 지금 메뉴를 짤 때의 값 (rebuildPlan)
 const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed }) => {
   const st = store.get();
@@ -91,7 +96,7 @@ const syncIfVisible = () => { if (document.visibilityState === 'visible') sync?.
 
 const store = createStore({
   screen: isAdmin() ? 'family' : 'start', places: repo.settings().places, short: null,
-  plan: null, removed: [], libTab: 'jump', restDismissed: false, picks: [], pick: null, restStretch: false,
+  plan: null, removed: [], libTab: 'jump', restDismissed: false, picks: [], pick: null, recipeName: null, recipeNote: null, restStretch: false,
 });
 
 const screens = Object.fromEntries([...document.querySelectorAll('[data-screen]')].map(el => [el.dataset.screen, el]));
@@ -134,7 +139,6 @@ function rebuildPlan() {
   syncWeather();
   const { places, short, restStretch } = store.get();
   const settings = repo.settings();
-  plannedFor = planKey();
   const args = {
     date: today(), places,
     quiet: isQuietTime(clockOf(nowDate()), places, settings),
@@ -144,11 +148,13 @@ function rebuildPlan() {
   const plan = buildRulePlan(args);
   // AI 추천이 있으면 첫 카드로. 지금 조건으로 안전 검사 후 사용
   const aiPlan = coach.planFor({ date: plan.date, places, quiet: plan.quiet, history: repo.sessions(), progress: repo.progress(), settings, rulePlan: plan });
-  const picks = buildPicks(args, plan, aiPlan);
   const now = store.get();
   // 다른 기기 기록이 들어와 다시 짜도 내용이 같으면 옮긴 순서를 그대로 둠
-  const chosen = choosePick(picks.length ? picks : [{ id: 'base', plan: aiPlan ?? plan }], { ...now.pick, plan: now.plan, removed: now.removed });
-  store.set({ picks, pick: { id: chosen.id, source: chosen.source }, plan: chosen.plan, removed: chosen.removed });
+  const menuNow = todayMenu(args, plan, aiPlan, repo.recipes(), now);
+  // 레시피를 못 하게 되어 추천으로 돌아갔으면 새로고침 뒤에도 추천
+  if (now.pick?.id?.startsWith('recipe-') && menuNow.pick.id !== now.pick.id) local.set('pick', { date: today(), id: menuNow.pick.id });
+  store.set(menuNow);
+  plannedFor = planKey();
 }
 
 // 날짜가 바뀌거나 동네를 새로 고르면(다른 기기에서도) 그날 예보를 다시 받음
@@ -211,8 +217,15 @@ const menu = mountMenu(screens.menu, {
   store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, home,
   onPick: id => {
     local.set('pick', { date: today(), id });
+    const prev = store.get();
     store.set({ pick: { id } }); // source 가 없으니 추천 순서로 새로 짬
     rebuildPlan();
+    if (store.get().recipeNote && !store.get().recipeName) { // 레시피에서 하나도 못 하면 알리기만 하고 하던 메뉴 그대로
+      const { pick, plan, removed, recipeName } = prev;
+      local.set('pick', { date: today(), id: pick.id });
+      store.set({ pick, plan, removed, recipeName });
+      plannedFor = planKey();
+    }
   },
   onStart: () => {
     store.set({ screen: 'player' });

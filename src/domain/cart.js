@@ -38,7 +38,7 @@ export function addItem(plan, exerciseId, { progress } = {}) {
     next.slots.push({ category: ex.category, focus: false });
     slot = next.slots.length - 1;
   }
-  const item = makeItem(ex, { block: 'main', slot, level: progress?.levels?.[exerciseId] ?? 1, source: 'added', progress });
+  const item = makeItem(ex, { block: 'main', slot, level: progress?.levels?.[exerciseId] ?? 1, source: 'added', mode: plan.mode, progress });
   if (next.slots[slot].once) item.sets = 1; // 런스루는 한 번만
   const row = plan.jumpTable && fridayJumps(plan.date).find(r => r.id === ex.id);
   if (row) Object.assign(item, { sets: row.sets, reps: row.reps });
