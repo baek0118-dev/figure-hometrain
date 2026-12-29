@@ -21,6 +21,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
+  let sheet = null; // 첫 화면에서 연 창: 'alerts' | 'picks' | 'change' (바꾸기 창 editSlot 은 이 위에 뜬다)
   let drag = null; // 끌어 옮기는 중인 줄 — 이 동안은 다시 그리지 않는다
   const flash = msg => {
     toast = msg;
@@ -29,10 +30,20 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     toastTimer = setTimeout(() => { toast = ''; render(); }, 2200);
   };
 
+  // 쉬는 날·스트레칭만·늦은 때는 고를 것이 적어 한 화면에 그대로 다 보인다
+  const classic = plan => !!(plan.fullRest || plan.stretchOnly || plan.tooLate);
+
+  // 장소와 길이
+  function conditions(st, size) {
+    const light = st.pick?.id === 'light';
+    const placeBtn = p => `<button data-action="place" data-place="${p}" class="${size} ${st.places.includes(p) ? 'on' : ''}">${PLACE_KO[p]}</button>`;
+    const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" ${light ? 'disabled' : ''} class="${size} nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
+    return `<div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
+        <div class="seg ${light ? 'opacity-40' : ''}">${SHORT_OPTIONS.map(shortBtn).join('')}</div>`;
+  }
+
   function header(st) {
     const stage = stageFor(today());
-    const placeBtn = p => `<button data-action="place" data-place="${p}" class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base ${st.places.includes(p) ? 'on' : ''}">${PLACE_KO[p]}</button>`;
-    const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" ${st.pick?.id === 'light' ? 'disabled' : ''} class="h-11 px-4 short:h-9 short:px-3 text-lg short:text-base nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
     return `
       <header class="shrink-0 px-7 portrait:px-4 short:px-3 pt-4 pb-2 short:py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
         ${home() === 'family' ? backBtn('family') : ''}
@@ -41,8 +52,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
           <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
           ${stage ? `<div class="text-base short:text-sm text-muted truncate">${stage.n}단계 ${stage.name} · 이번 달 목표: ${stage.goal}</div>` : ''}
         </div>
-        <div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
-        <div class="seg ${st.pick?.id === 'light' ? 'opacity-40' : ''}">${SHORT_OPTIONS.map(shortBtn).join('')}</div>
+        ${classic(st.plan) ? conditions(st, 'h-11 px-4 short:h-9 short:px-3 text-lg short:text-base') : ''}
       </header>`;
   }
 
@@ -58,30 +68,31 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   const shell = (main, after = '') => `${trailDeco}<div class="flex-1 min-h-0 flex"><div class="flex-1 min-w-0 flex flex-col">${main}</div>${sideIndex()}</div>${after}`;
 
   // 오늘의 추천: 기분에 따라 하나 고름. 순서는 아래에서 끌어 옮김
-  function pickCards(st) {
+  function pickCards(st, layout = 'grid grid-flow-col auto-cols-fr') {
     if (!st.picks.length || st.plan.stretchOnly) return '';
     const sub = p => (p.id === 'light' ? '강한 착지 없이' : [...new Set(p.plan.items.filter(i => i.block === 'main').map(i => CAT_KO[byId(i.exerciseId).category]))].slice(0, 2).join(' · '));
-    return `<div class="shrink-0 grid grid-flow-col auto-cols-fr gap-2.5 portrait:gap-2" role="group" aria-label="오늘의 추천">${st.picks.map(p => {
+    return `<div class="shrink-0 ${layout} gap-2.5 portrait:gap-2" role="group" aria-label="오늘의 추천">${st.picks.map(p => {
       const on = p.id === st.pick?.id;
-      return `<button data-action="pick" data-pick="${p.id}" aria-pressed="${on}" class="min-w-0 min-h-[64px] short:min-h-[48px] rounded-2xl px-4 portrait:px-3 py-2.5 short:py-1.5 text-left ${on ? 'bg-accent text-onphase' : 'bg-surface ring-1 ring-[color:var(--line)]'}">
+      return `<button data-action="pick" data-pick="${p.id}" aria-pressed="${on}" class="min-w-0 min-h-[64px] short:min-h-[48px] rounded-2xl px-4 portrait:px-3 py-2.5 short:py-1.5 text-left ${on ? 'bg-accent text-onphase' : 'bg-surface ring-1 ring-inset ring-[color:var(--line)]'}">
         <span class="block text-lg portrait:text-base short:text-base font-bold leading-tight break-keep">${p.title}</span>
         <span class="block text-sm font-semibold nums ${on ? '' : 'text-muted'}">${minutes(p.plan.totalSec)}분<span class="narrow:hidden"> · ${sub(p)}</span></span></button>`;
     }).join('')}</div>`;
   }
 
-  function badges(plan) {
+  function badges(plan, title = '') {
     const b = [];
     if (MODE_BADGE[plan.mode]) b.push([MODE_BADGE[plan.mode], true]);
     if (plan.quiet) b.push(['저소음']);
     if (plan.notes.includes('jumpRest')) b.push(['오늘은 점프 쉬는 날']);
-    if (plan.source === 'ai') b.push(['AI 코치 추천', true]);
+    if (plan.source === 'ai' && title !== 'AI 코치 추천') b.push(['AI 코치 추천', true]);
     return b.map(([t, hl]) => `<span class="h-8 px-3 rounded-full inline-flex items-center text-[15px] font-semibold ${hl ? 'text-accent' : 'text-muted bg-surface2'}" ${hl ? 'style="background:color-mix(in srgb, var(--accent) 14%, transparent)"' : ''}>${esc(t)}</span>`).join('');
   }
 
   const notice = (text, actions = '') => `<div class="card rounded-2xl px-5 py-3 short:px-3 short:py-1.5 flex flex-wrap items-center gap-3 short:gap-2"><div class="text-lg short:text-base font-semibold min-w-0" style="flex:1 1 12rem">${text}</div>${actions}</div>`;
-  const small = (action, label, primary = false) => `<button data-action="${action}" class="h-12 px-4 short:h-9 short:px-3 rounded-xl text-base short:text-sm font-bold ${primary ? 'bg-accent text-onphase' : 'bg-surface2'}">${label}</button>`;
+  const small = (action, label, primary = false) => `<button data-action="${action}" class="h-16 px-4 short:h-11 short:px-3 rounded-xl text-base short:text-sm font-bold ${primary ? 'bg-accent text-onphase' : 'bg-surface2'}">${label}</button>`;
 
-  function topCards(st) {
+  // 급한 것부터(설계 5.1). 첫 화면에는 맨 앞 하나만, 나머지는 '더' 창에
+  function alerts(st) {
     const cards = [];
     const plan = st.plan;
     if (plan.restSuggested && !st.restDismissed) {
@@ -91,19 +102,6 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const load = weeklyLoad({ date: today(), sessions: repo.sessions(), settings: repo.settings(), days: repo.days() });
     if (!plan.fullRest && !plan.stretchOnly && load.over && !st.loadDismissed && !st.restDismissed) {
       cards.push(notice(esc(loadMessage(load)), small('restLight', '스트레칭만', true) + small('loadDismiss', '그래도 운동')));
-    }
-    if (st.updateReady) {
-      cards.push(`<button data-action="update" class="w-full rounded-2xl px-5 py-3 bg-accent text-onphase text-left text-lg font-bold flex items-center gap-3">${icon('sparkle')}새 버전이 있어요 — 눌러서 새로고침</button>`);
-    }
-    if (keep().button && backupDue() && !st.backupDismissed) {
-      cards.push(notice('이번 주 기록을 클라우드에 보관해 둘까?' + ` <span class="text-muted font-medium">${esc(BACKUP_HINT)}</span>`, small('backup', '보관하기', true) + small('backupLater', '다음에')));
-    }
-    // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
-    if (home() === 'family') { /* 일지는 아이가 쓴다 */ } else if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
-      cards.push(`<button data-action="journal" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
-        <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰고 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
-    } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
-      cards.push(notice('오늘 빙상 연습도 했어?', small('journal', '적기', true) + small('iceLater', '다음에')));
     }
     // 날씨가 계획 때와 달라졌으면(당일 다시 확인) 장소 바꾸기를 권함
     const w = st.weather;
@@ -115,14 +113,30 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (w?.cold && !plan.fullRest && !plan.stretchOnly && st.places.some(p => p === 'park' || p === 'playground')) {
       cards.push(notice('밖이 추워요. 웜업을 5분쯤 더 하고 시작해요.'));
     }
+    // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
+    if (home() === 'family') { /* 일지는 아이가 쓴다 */ } else if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
+      cards.push(`<button data-action="journal" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
+        <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰고 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
+    } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
+      cards.push(notice('오늘 빙상 연습도 했어?', small('journal', '적기', true) + small('iceLater', '다음에')));
+    }
     // 일요일: 이번 주 점검 · 다음 주 계획 (확정하면 카드가 '다시 보기'로)
     if (weekday(today()) === 0 && review) {
       const done = repo.settings().weeks?.[nextMonday()]?.confirmedAt;
       cards.push(notice(done ? '다음 주 계획을 정했어요.' : '이번 주 점검하고 다음 주 계획 세우기', small('review', done ? '다시 보기' : '점검하기', !done)));
     }
+    if (keep().button && backupDue() && !st.backupDismissed) {
+      cards.push(notice('이번 주 기록을 클라우드에 보관해 둘까?' + ` <span class="text-muted font-medium">${esc(BACKUP_HINT)}</span>`, small('backup', '보관하기', true) + small('backupLater', '다음에')));
+    }
+    if (st.updateReady) {
+      cards.push(`<button data-action="update" class="w-full min-h-[64px] short:min-h-[44px] rounded-2xl px-5 py-3 bg-accent text-onphase text-left text-lg font-bold flex items-center gap-3">${icon('sparkle')}새 버전이 있어요 — 눌러서 새로고침</button>`);
+    }
     if (plan.aiMeta?.cheer) cards.push(`<div class="text-lg font-semibold">${esc(plan.aiMeta.cheer)}</div>`);
-    return cards.join('');
+    return cards;
   }
+
+  const alertRow = list => (list.length < 2 ? list.join('') : `<div class="flex items-stretch gap-2"><div class="flex-1 min-w-0">${list[0]}</div>
+    <button data-action="more" class="card shrink-0 min-h-[64px] short:min-h-[44px] px-4 short:px-3 rounded-2xl text-base short:text-sm font-bold nums break-keep">알림 ${list.length - 1}개 더</button></div>`);
 
   const nextMonday = () => addDays(today(), 1);
 
@@ -162,6 +176,18 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     return `<ol class="shrink-0 flex flex-col">${rows}</ol>${empty ? `<div class="shrink-0 flex flex-wrap gap-2">${empty}</div>` : ''}`;
   }
 
+  // 화면 위에 뜨는 창의 틀
+  const sheetFrame = (close, kicker, title, body, done = false) => `<div class="fixed inset-0 z-40 flex items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="${title}" style="background:color-mix(in srgb, var(--text) 28%, transparent)">
+      <div class="w-[860px] max-w-full max-h-full flex flex-col rounded-[28px] bg-surface shadow-2xl p-6 portrait:p-4 gap-3">
+        <div class="shrink-0 flex items-center gap-3">
+          ${backBtn(close)}
+          <div class="flex-1 min-w-0"><div class="kicker flex items-center gap-2">${kicker}</div>
+            <div class="text-2xl font-bold tracking-tight">${title}</div></div>
+          ${done ? `<button data-action="${close}" class="h-14 px-6 rounded-2xl bg-ink text-bg text-lg font-bold flex items-center gap-2">${icon('check')}다 했어</button>` : ''}
+        </div>
+        <div data-ref="cards" class="scroll-y min-h-0 flex flex-col gap-2 pr-1">${body}</div>
+      </div></div>`;
+
   // 바꾸기 창: 이 블록 동작 빼기 + 같은 종류 보관함에서 담기
   function editSheet(st) {
     const plan = st.plan;
@@ -184,30 +210,52 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
         return row(ex.name, `${amountText(it)}${it.level > 1 ? ` · Lv${it.level}` : ''}${ex.impact ? ' · 강한 착지' : ''}`,
           `<button data-action="add" data-id="${ex.id}" class="h-14 px-5 shrink-0 rounded-xl bg-accent text-onphase text-lg font-semibold flex items-center gap-1.5">${icon('plus')}담기</button>`);
       }).join('') || '<div class="text-base text-muted p-2">이 장소에서 더 담을 동작이 없어요</div>';
-    return `<div class="fixed inset-0 z-40 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 28%, transparent)">
-      <div class="w-[860px] max-w-full max-h-full flex flex-col rounded-[28px] bg-surface shadow-2xl p-6 portrait:p-4 gap-3">
-        <div class="shrink-0 flex items-center gap-3">
-          ${backBtn('closeEdit')}
-          <div class="flex-1 min-w-0"><div class="kicker flex items-center gap-2">${catDot(s.category, 8)}${CAT_EN[s.category] ?? ''}</div>
-            <div class="text-2xl font-bold tracking-tight">${CAT_KO[s.category]}</div></div>
-          <button data-action="closeEdit" class="h-14 px-6 rounded-2xl bg-ink text-bg text-lg font-bold flex items-center gap-2">${icon('check')}다 했어</button>
-        </div>
-        <div class="scroll-y min-h-0 flex flex-col gap-2 pr-1">
+    return sheetFrame('closeEdit', `${catDot(s.category, 8)}${CAT_EN[s.category] ?? ''}`, CAT_KO[s.category], `
           <div class="kicker mt-1">오늘 할 것</div>${rows}
-          <div class="kicker mt-4">더 담을 수 있는 것</div>${lib}
-        </div>
-      </div></div>`;
+          <div class="kicker mt-4">더 담을 수 있는 것</div>${lib}`, true);
+  }
+
+  const picksSheet = st => sheetFrame('closeSheet', 'Pick', '다른 추천', pickCards(st, 'flex flex-col'));
+
+  const stat = (v, label, warn = false) => `<div class="flex flex-col"><div class="text-[22px] short:text-lg font-bold nums leading-tight ${warn ? 'text-[color:var(--prep)]' : ''}">${v}</div><div class="text-[13px] font-semibold text-muted">${label}</div></div>`;
+  const stats = plan => `${stat(`${minutes(plan.totalSec)}분`, '예상 시간', plan.overTime)}
+          ${stat(`${plan.jumpContacts}<span class="text-muted font-semibold">/${plan.contactLimit ?? 60}</span>`, '착지')}`;
+  const trimBtn = plan => (plan.overTime ? '<button data-action="trim" class="h-16 short:h-11 px-4 rounded-xl bg-prep text-onprep text-base font-bold">50분 넘어요 · 세트 줄일까?</button>' : '');
+
+  // 바꾸기: 장소·길이·동작 목록을 한 창에서, 누르면 바로 적용
+  const changeSheet = st => sheetFrame('closeSheet', 'Change', '바꾸기', `
+          <div class="shrink-0 flex flex-wrap gap-3">${conditions(st, 'h-16 px-4 short:h-11 short:px-3 text-lg short:text-base')}</div>
+          <div class="shrink-0 flex items-center gap-6 flex-wrap py-1">${stats(st.plan)}${trimBtn(st.plan)}</div>
+          ${pathView(st.plan)}`, true);
+
+  // 오늘의 운동 카드: 무엇을, 얼마나, 어디서
+  function todayCard(st) {
+    const { plan } = st;
+    const title = st.picks.find(p => p.id === st.pick?.id)?.title;
+    return `<div class="card shrink-0 my-auto rounded-[28px] px-8 py-8 portrait:px-6 short:px-4 short:py-3 flex flex-col gap-3 short:gap-1.5">
+          ${title ? '<div class="text-lg short:text-base font-semibold text-muted">오늘의 운동</div>' : ''}
+          <div class="text-[40px] portrait:text-[34px] short:text-2xl font-bold tracking-tight leading-tight break-keep">${esc(title ?? '오늘의 운동')}</div>
+          <div class="text-2xl short:text-lg font-semibold nums"><span class="${plan.overTime ? 'text-[color:var(--prep)]' : ''}">${minutes(plan.totalSec)}분</span> · 동작 ${plan.items.length}개 · ${st.places.map(p => PLACE_KO[p]).join('·')}</div>
+          <div class="flex items-center gap-2 flex-wrap empty:hidden">${badges(plan, title)}</div>
+          ${plan.aiMeta?.focus ? `<div class="text-lg short:text-base font-semibold text-muted">이번 주 초점 · ${esc(plan.aiMeta.focus)}</div>` : ''}
+        </div>`;
+  }
+
+  function overlays(st, list) {
+    return `${sheet === 'alerts' ? sheetFrame('closeSheet', 'Notice', '알림', list.slice(1).join('')) : ''}
+      ${sheet === 'picks' ? picksSheet(st) : ''}${sheet === 'change' ? changeSheet(st) : ''}
+      ${editSlot != null ? editSheet(st) : ''}
+      ${toast ? `<div class="fixed z-50 left-1/2 -translate-x-1/2 bottom-32 px-6 py-4 rounded-2xl bg-ink text-bg text-xl font-semibold">${esc(toast)}</div>` : ''}`;
   }
 
   // 완전 휴식(2027-01-01 부터 목요일, 그 전엔 일요일)과 얼음 타는 날: 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
-  function restView(st) {
-    const tops = topCards(st);
+  function restView(st, list) {
     const [ico, kicker, title, text] = st.plan.iceDay
       ? ['sparkle', 'Ice Day', '오늘은 얼음 타는 날', '지상훈련은 쉬고 얼음에 힘을 써요.<br>타고 와서 스트레칭으로 마무리해요.']
       : ['bed', 'Rest Day', '오늘은 쉬는 날', `${WD[weekday(st.plan.date)]}요일은 빙상도 지상도 모두 쉬어요.<br>푹 쉬어야 몸이 크고 점프도 튼튼해져요.`];
     return shell(`${header(st)}
       <div class="flex-1 min-h-0 scroll-y flex flex-col items-center justify-center gap-3 px-7 portrait:px-4 short:px-3 py-4 short:py-2">
-        ${tops ? `<div class="w-[640px] max-w-full flex flex-col gap-2">${tops}</div>` : ''}
+        ${list.length ? `<div class="w-[640px] max-w-full">${alertRow(list)}</div>` : ''}
         <div class="card rounded-[28px] w-[640px] max-w-full px-10 py-10 portrait:px-6 portrait:py-8 short:py-5 flex flex-col items-center text-center gap-3 short:gap-2">
           <div class="w-16 h-16 short:w-12 short:h-12 rounded-full flex items-center justify-center text-3xl short:text-2xl text-accent" style="background:color-mix(in srgb, var(--accent) 14%, transparent)">${icon(ico)}</div>
           <div class="kicker">${kicker}</div>
@@ -215,49 +263,65 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
           <div class="text-lg short:text-base font-medium text-muted leading-relaxed">${text}</div>
           <button data-action="restStretch" class="mt-3 short:mt-1 h-12 px-5 rounded-xl bg-surface2 text-base font-semibold flex items-center gap-2">${icon('sparkle')}가볍게 스트레칭만 할래요</button>
         </div>
-      </div>`);
+      </div>`, overlays(st, list));
   }
+
+  const startBtn = plan => `<button data-action="start" class="w-full short:flex-1 h-[84px] short:h-14 rounded-[22px] bg-go text-ongo text-[26px] short:text-xl font-bold tracking-tight flex items-center justify-center gap-3">${icon('play')}시작하기 <span class="text-lg font-semibold opacity-80 nums">${minutes(plan.totalSec)}분</span></button>`;
 
   function render() {
     if (drag) return; // 끄는 동안 다시 그리면 손잡이가 사라진다 — 놓을 때 그린다
     const st = store.get();
     if (!st.plan) return;
     const scrolled = el.querySelector('[data-ref="cards"]')?.scrollTop ?? 0;
+    const keepScroll = () => { const cards = el.querySelector('[data-ref="cards"]'); if (cards) cards.scrollTop = scrolled; };
     const plan = st.plan;
-    if (plan.fullRest) { el.innerHTML = restView(st); return; }
-    const over = plan.overTime;
+    const list = alerts(st);
+    if (sheet === 'alerts' && list.length < 2) sheet = null;
+    if (sheet === 'picks' && !st.picks.length) sheet = null;
+    if (classic(plan) && (sheet === 'picks' || sheet === 'change')) sheet = null;
+    if (!plan.slots?.[editSlot]) editSlot = null;
+    if (plan.fullRest) { el.innerHTML = restView(st, list); return; }
+    if (!classic(plan)) {
+      const more = (action, ico, label) => `<button data-action="${action}" class="flex-1 min-w-0 h-16 short:h-14 px-4 short:px-3 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-xl short:text-base font-bold flex items-center justify-center gap-2 whitespace-nowrap">${icon(ico)}${label}</button>`;
+      el.innerHTML = shell(`
+      ${header(st)}
+      <div class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
+        ${list.length ? `<div class="shrink-0">${alertRow(list)}</div>` : ''}
+        ${todayCard(st)}
+      </div>
+      <div class="shrink-0 flex flex-col short:flex-row gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-3 pb-6 portrait:pb-4 short:pt-1 short:pb-2">
+        ${startBtn(plan)}
+        <div class="flex gap-3 short:gap-2 short:flex-1">${st.picks.length ? more('others', 'sparkle', '다른 추천') : ''}${more('change', 'edit', '바꾸기')}</div>
+      </div>`, overlays(st, list));
+      keepScroll();
+      return;
+    }
     const warm = plan.items.filter(i => i.block === 'warmup').length;
     const cool = plan.items.filter(i => i.block === 'cooldown').length;
     const main = plan.items.filter(i => i.block === 'main').length;
-    const tops = topCards(st);
-    const stat = (v, label, warn = false) => `<div class="flex flex-col"><div class="text-[22px] short:text-lg font-bold nums leading-tight ${warn ? 'text-[color:var(--prep)]' : ''}">${v}</div><div class="text-[13px] font-semibold text-muted">${label}</div></div>`;
     const line = '<i class="inline-block w-6 h-px bg-[color:var(--muted)] opacity-40"></i>';
     el.innerHTML = shell(`
       ${header(st)}
       <div data-ref="cards" class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
         <div class="shrink-0 flex items-end gap-6 short:gap-4 flex-wrap">
           <div class="text-[32px] portrait:text-[28px] short:text-2xl font-bold tracking-tight leading-none">오늘의 운동</div>
-          ${stat(`${minutes(plan.totalSec)}분`, '예상 시간', over)}
-          ${stat(`${plan.jumpContacts}<span class="text-muted font-semibold">/${plan.contactLimit ?? 60}</span>`, '착지')}
+          ${stats(plan)}
           <div class="flex-1"></div>
           <div class="flex items-center gap-2 flex-wrap">${badges(plan)}
-            ${over ? '<button data-action="trim" class="h-10 px-4 rounded-xl bg-prep text-onprep text-base font-bold">50분 넘어요 · 세트 줄일까?</button>' : ''}</div>
+            ${trimBtn(plan)}</div>
         </div>
         ${pickCards(st)}
         ${plan.aiMeta?.focus ? `<div class="text-lg font-semibold text-muted shrink-0">이번 주 초점 · ${esc(plan.aiMeta.focus)}</div>` : ''}
-        ${tops ? `<div class="shrink-0 flex flex-col gap-2">${tops}</div>` : ''}
+        ${list.length ? `<div class="shrink-0">${alertRow(list)}</div>` : ''}
         ${plan.tooLate ? '<div class="shrink-0 text-xl font-semibold">오늘은 푹 자는 것도 훈련이야. 스트레칭만 하고 자자!</div>' : ''}
         ${plan.stretchOnly ? `<div class="shrink-0 flex items-center gap-3 flex-wrap"><div class="text-xl font-semibold">${plan.restDay ? '쉬는 날이라' : plan.iceDay ? '얼음 탄 뒤에' : '오늘은'} 스트레칭만 가볍게 해요.</div><button data-action="restBack" class="h-11 px-4 rounded-xl bg-surface ring-1 ring-[color:var(--line)] text-base font-semibold">${plan.restDay ? '그냥 쉴래요' : plan.iceDay ? '나중에 할래요' : '운동 메뉴 보기'}</button></div>` : ''}
         ${pathView(plan)}
         <div class="shrink-0 flex items-center gap-2.5 text-[15px] font-semibold text-muted nums short:hidden">${warm ? `<span>웜업 ${warm}</span>${line}` : ''}<span class="text-ink">본운동 ${main}</span>${cool ? `${line}<span>쿨다운 ${cool}</span>` : ''}</div>
       </div>
       <div class="shrink-0 px-7 portrait:px-4 short:px-3 pt-3 pb-6 portrait:pb-4 short:pt-1 short:pb-2">
-        <button data-action="start" class="w-full h-[84px] short:h-14 rounded-[22px] bg-go text-ongo text-[26px] short:text-xl font-bold tracking-tight flex items-center justify-center gap-3">${icon('play')}시작하기 <span class="text-lg font-semibold opacity-80 nums">${minutes(plan.totalSec)}분</span></button>
-      </div>`, `
-      ${editSlot != null ? editSheet(st) : ''}
-      ${toast ? `<div class="fixed z-50 left-1/2 -translate-x-1/2 bottom-32 px-6 py-4 rounded-2xl bg-ink text-bg text-xl font-semibold">${esc(toast)}</div>` : ''}`);
-    const cards = el.querySelector('[data-ref="cards"]');
-    if (cards) cards.scrollTop = scrolled;
+        ${startBtn(plan)}
+      </div>`, overlays(st, list));
+    keepScroll();
   }
 
   // 순서 옮기기: 다른 블록 자리로 가도 동작의 블록(바꾸기 창)은 그대로 둔다
@@ -275,7 +339,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (!grip || drag || e.button > 0) return;
     e.preventDefault();
     grip.setPointerCapture(e.pointerId);
-    const box = el.querySelector('[data-ref="cards"]');
+    const box = grip.closest('[data-ref="cards"]');
     const row = grip.closest('[data-row]');
     const from = Number(grip.dataset.idx);
     drag = { id: e.pointerId, from, to: from, row, box, plan: store.get().plan, y: e.clientY, top: box.scrollTop };
@@ -355,8 +419,12 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'records': store.set({ screen: 'records' }); break;
       case 'edit': editSlot = Number(b.dataset.slot); render(); break;
       case 'closeEdit': editSlot = null; render(); break; // 머리의 뒤로와 '다 했어'
+      case 'more': sheet = 'alerts'; render(); break;
+      case 'others': sheet = 'picks'; render(); break;
+      case 'change': sheet = 'change'; render(); break;
+      case 'closeSheet': sheet = null; render(); break;
       case 'trim': store.set({ plan: trimToFit(st.plan) }); break;
-      case 'restLight': store.set({ restStretch: true, restDismissed: true, loadDismissed: true }); rebuildPlan(); break;
+      case 'restLight': sheet = null; store.set({ restStretch: true, restDismissed: true, loadDismissed: true }); rebuildPlan(); break;
       case 'restDismiss': store.set({ restDismissed: true }); break;
       case 'loadDismiss': store.set({ loadDismissed: true }); render(); break;
       case 'iceLater': store.set({ iceDismissed: true }); render(); break;
@@ -364,27 +432,28 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'restBack': store.set({ restStretch: false }); rebuildPlan(); break;
       case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;
       case 'backupLater': store.set({ backupDismissed: true }); break;
-      case 'pick': editSlot = null; onPick(b.dataset.pick); break;
+      case 'pick': editSlot = null; sheet = null; onPick(b.dataset.pick); render(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'opinions': opinions.open(); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
-      case 'weatherGo': { const places = [st.weather.change.to]; editSlot = null; store.set({ places, weatherDismissed: true }); rebuildPlan(); break; }
+      case 'weatherGo': { const places = [st.weather.change.to]; editSlot = null; sheet = null; store.set({ places, weatherDismissed: true }); rebuildPlan(); break; }
       case 'weatherDismiss': store.set({ weatherDismissed: true }); break;
       case 'review': review.open(r => { if (r.saved) { flash('다음 주 계획을 정했어요'); rebuildPlan(); } else render(); }); break;
       case 'stats': store.set({ screen: 'stats' }); break;
       case 'study': store.set({ screen: 'study' }); break;
       case 'family': store.set({ screen: 'family' }); break;
       case 'settings': store.set({ screen: 'settings' }); break;
-      case 'start': editSlot = null; onStart(); break;
+      case 'start': editSlot = null; sheet = null; onStart(); break;
       default: break;
     }
   });
 
   store.subscribe((st, prev) => {
+    if (st.screen !== 'menu') { sheet = null; editSlot = null; }
     if (st.screen === 'menu' && (st.plan !== prev.plan || st.picks !== prev.picks || st.pick !== prev.pick || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
       st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
       st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();
   });
-  return { render, isOpen: () => editSlot != null, back: () => { editSlot = null; render(); } };
+  return { render, isOpen: () => editSlot != null || sheet != null, back: () => { if (editSlot != null) editSlot = null; else sheet = null; render(); } };
 }
