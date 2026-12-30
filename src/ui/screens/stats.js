@@ -6,6 +6,7 @@ import { CAT_KO, CAT_EN, esc, plain, hm } from '../format.js';
 import { mileage } from '../../domain/mileage.js';
 import { monthChange } from '../../domain/month.js';
 import { icon, catDot, backBtn } from '../icons.js';
+import { stampMark } from '../stickers.js';
 
 const ELEMENTS_KO = { jump: '왈츠 · 살코 · 토룹', spin: '업라이트 스핀', balance: '쓰리턴 · 에지', flex: '스파이럴 · 스플릿' };
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -33,7 +34,7 @@ export function mountStats(el, { store, repo, today, journal, coupons, home = ()
     const cell = c => {
       if (!c) return '<div></div>';
       const isToday = c.date === t;
-      const mark = c.state === 'stamp' ? `<span class="text-accent">${icon('medal')}</span>` : c.state === 'done' ? `<span class="text-accent">${icon('check')}</span>` : '';
+      const mark = c.state === 'stamp' ? `<span class="text-accent">${stampMark(repo.sessions(), c.date)}</span>` : c.state === 'done' ? `<span class="text-accent">${icon('check')}</span>` : '';
       const { note, memo } = repo.day(c.date) ?? {};
       const wrote = !!note;
       const canOpen = c.date <= t;
@@ -77,7 +78,7 @@ export function mountStats(el, { store, repo, today, journal, coupons, home = ()
         </div>`;
     const mine = repo.sessions().filter(x => x.date === t); // 도장 받은 뒤 하나 더 해도 다시 묻지 않는다
     const pending = !mine.some(x => x.stamp) && (mine.length > 0 || !repo.day(t));
-    const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>`
+    const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${stampMark(repo.sessions(), t)}도장 쾅! 일지까지 최고야</div>`
       : pending && home() !== 'family' ? `<button data-action="journal" data-date="${t}" class="card shrink-0 mx-6 portrait:mx-3 mt-1 min-h-[64px] rounded-2xl px-5 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
           <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>` : '';
     el.innerHTML = `

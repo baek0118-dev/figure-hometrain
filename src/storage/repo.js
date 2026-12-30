@@ -1,6 +1,7 @@
 // 기록·설정 저장소 — 설계 §2.2~2.5. 세션 기록이 원본, 진도(progress)·통계(stats)는 다시 계산 가능한 캐시.
 // AI 키('ai.key')는 여기서 다루지 않고, 내보내기에도 절대 넣지 않는다.
 
+import { stampSession } from '../domain/sticker.js';
 import { SCHEMA_VERSION } from './local.js';
 import { emptyProgress, applyEvaluation, recordRemovals } from '../domain/adapt.js';
 import { rebuildStats } from '../domain/xp.js';
@@ -143,7 +144,15 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     if (guess && old?.iceMin == null) next.iceAt = 1;
     return store.set('days', { ...days(), [date]: next }, { backup: true });
   }
-  const stampDay = date => writeSessions(sessions().map(s => (s.date === date && !s.stamp ? { ...s, journalChecked: true, stamp: true, updatedAt: stamp(sessionAt(s)) } : s)));
+  // pick: 아이가 고른 도장 그림(0~3). 없으면 그림은 그대로 둔다
+  function stampDay(date, pick = null) {
+    const target = pick == null ? null : stampSession(sessions(), date)?.id;
+    return writeSessions(sessions().map(s => {
+      const picked = s.id === target && s.sticker !== pick;
+      if (s.date !== date || (s.stamp && !picked)) return s;
+      return { ...s, journalChecked: true, stamp: true, ...(picked ? { sticker: pick } : {}), updatedAt: stamp(sessionAt(s)) };
+    }));
+  }
 
   const progress = () => store.get('progress') ?? replayProgress(sessions());
   const stats = () => store.get('stats') ?? rebuildStats(sessions());

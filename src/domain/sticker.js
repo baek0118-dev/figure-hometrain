@@ -12,3 +12,14 @@ export function stickerBoard(sessions, date) {
   const size = STICKER_CELLS * (Math.floor(stuck.length / STICKER_CELLS) + 1); // 빈 칸이 늘 하나는 남게
   return { cells: Array.from({ length: size }, (_, i) => stuck[i] ?? null), next: stuck.length };
 }
+
+// 그날 도장으로 찍을 세션 — 고른 그림이 있는 마지막 운동, 없으면 그날 마지막 운동
+const byStart = (a, b) => (a.startedAt ?? 0) - (b.startedAt ?? 0) || a.id.localeCompare(b.id);
+export function stampSession(sessions, date) {
+  const mine = sessions.filter(s => s.date === date).sort(byStart);
+  return mine.filter(hasSticker).at(-1) ?? mine.at(-1) ?? null;
+}
+export function stampPick(sessions, date) {
+  const s = stampSession(sessions, date);
+  return hasSticker(s) ? s.sticker : null;
+}

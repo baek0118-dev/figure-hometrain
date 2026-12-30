@@ -115,7 +115,7 @@ function go(id) {
 function stopMic() { const r = rec; rec = null; recKey = ''; r?.abort(); }
 
 function mic(key) {
-  if (rec) { rec.stop(); return; }
+  if (rec) { stopMic(); msg = ''; draw(); return; } // 아이패드는 onend 가 늦거나 안 와서 기다리지 않는다
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, hint = '글 칸을 누르고 키보드의 마이크 단추를 눌러 말해도 돼요';
   if (!SR) { msg = hint; draw(); $('#say').focus(); return; }
   const before = getText(key), r = new SR();

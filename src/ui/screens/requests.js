@@ -162,7 +162,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
             <div class="flex-1 min-w-0 flex flex-col gap-3 short:gap-2">
               <div class="flex gap-2 items-stretch">
                 <textarea data-ref="text" maxlength="${REQUEST_MAX}" rows="3" placeholder="${inCards() ? '더 하고 싶은 말이 있으면 적거나 말해 주세요' : HINT[kind]}" class="flex-1 min-w-0 short:h-20 p-4 rounded-2xl bg-surface2 text-xl leading-relaxed" style="-webkit-user-select:text;user-select:text">${esc(draft())}</textarea>
-                <button data-action="qmic" aria-pressed="${!!rec}" aria-label="${rec ? '듣기 멈추기' : '말로 적기'}" class="shrink-0 w-16 rounded-2xl text-2xl flex flex-col items-center justify-center gap-1 ${rec ? 'bg-accent text-white animate-pulse' : 'bg-surface2'}">${icon('mic')}<span class="text-sm font-semibold">${rec ? '듣는 중' : '말하기'}</span></button>
+                <button data-action="qmic" aria-pressed="${!!rec}" aria-label="${rec ? '듣기 멈추기' : '말로 적기'}" class="shrink-0 w-16 rounded-2xl text-2xl flex flex-col items-center justify-center gap-1 ${rec ? 'bg-accent text-white animate-pulse' : 'bg-surface2'}">${icon('mic')}<span class="text-sm font-semibold">${rec ? '멈추기' : '말하기'}</span></button>
               </div>
               <button data-action="qadd" class="h-14 short:h-11 rounded-2xl text-lg font-bold ${inCards() && choice ? 'bg-accent text-white' : 'bg-surface2'} flex items-center justify-center gap-2">${inCards() ? `${icon('check')}${choice === '?' ? '모르겠다고 남기기' : '이걸로 정하기'}` : `${icon('plus')}적어 두기`}</button>
             </div>
@@ -213,8 +213,8 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     if (!b || !open || b.disabled) return;
     const { action, value } = b.dataset;
     read();
-    const listening = rec;
-    if (action === 'qmic' && listening) { listening.stop(); return; } // onend 가 다시 그린다
+    const listening = !!rec;
+    // 아이패드는 onend 가 늦거나 안 와서 기다리지 않는다. 들은 말은 이미 글 칸에 있다
     stopMic();
     switch (action) {
       case 'qclose': back(); return;
@@ -226,7 +226,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
       case 'qchoose': choice = value; msg = ''; draw(); el.querySelector('[data-ref="picked"]')?.scrollIntoView?.({ block: 'nearest' }); return; // 큰 그림이 아래에 숨지 않게
       case 'qwhy': { const w = WHYS[value]; whys = whys.includes(w) ? whys.filter(x => x !== w) : [...whys, w]; break; }
       case 'qask': kind = 'idea'; text = `${text.trim() ? `${text.trimEnd()}\n` : ''}${ASK} `; msg = ''; draw(true); return;
-      case 'qmic': listen(); break;
+      case 'qmic': if (listening) msg = ''; else listen(); break;
       case 'qex': setDraft(draft().trim() ? `${draft().trimEnd()}\n${examples()[value]}` : examples()[value]); break;
       case 'qview': view = value; break;
       case 'qpick': pick = value; msg = ''; break;

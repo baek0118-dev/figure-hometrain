@@ -234,9 +234,9 @@ function effectiveMode(progress, history, date) {
 }
 
 // ── 오늘의 메뉴 ──────────────────────────────────────
-// 메뉴를 짤 때 쓰는 설정·기록 열쇠(main.js). 달라지면 새로 짠다. 도장·일지 확인은 메뉴와 상관없음
+// 메뉴를 짤 때 쓰는 설정·기록 열쇠(main.js). 달라지면 새로 짠다. 도장·스티커·일지 확인은 메뉴와 상관없음
 export const planKeyOf = ({ growthSpurt, iceWed, gymJump }, sessions) =>
-  stableJson([growthSpurt, iceWed, !!gymJump, sessions.map(({ stamp, journalChecked, updatedAt, ...s }) => s)]);
+  stableJson([growthSpurt, iceWed, !!gymJump, sessions.map(({ stamp, sticker, journalChecked, updatedAt, ...s }) => s)]);
 
 // 추천 카드(picks.js)의 변형. balance·spin 은 중심 블록을 그 종류로 바꿈(원래 중심은 빠짐 — 자리만 맞바꾸면 같은 동작이 순서만 달라짐), light 는 점프 블록 없이
 function variantSlots(slots, variant) {

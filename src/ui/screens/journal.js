@@ -4,6 +4,8 @@ import { esc, hm } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { weekday } from '../../domain/dates.js';
 import { iceMinutesOn } from '../../domain/schedule.js';
+import { stampPick } from '../../domain/sticker.js';
+import { STICKERS } from '../stickers.js';
 import { MEMO_MAX } from '../../storage/repo.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -43,7 +45,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     // 빙상 칸이 비었으면 그날 시간표로 미리 채움 — 저장을 눌러야 기록된다(초안에도 안 남김)
     const plan = plannedIce(date, repo.settings());
     const planned = !touched.iceMin && saved?.iceMin == null ? plan : 0;
-    cur = { date, note: note ?? '', memo, iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? planned, plan, planned: planned > 0, touched, at, isDraft: !!draft, onClose };
+    cur = { date, note: note ?? '', memo, iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? planned, plan, planned: planned > 0, touched, at, isDraft: !!draft, pick: stampPick(repo.sessions(), date), onClose };
     error = ''; draftLost = false; warned = false;
     render();
   }
@@ -75,7 +77,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     const [, m, d] = cur.date.split('-').map(Number);
     const step = (delta, name, label) => `<button data-action="jice" data-value="${delta}" class="h-12 w-12 short:h-10 short:w-10 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="${label}">${icon(name)}</button>`;
     // 키보드가 아래 절반을 가리므로 창은 위쪽에 붙인다
-    el.innerHTML = `
+    el.innerHTML = `<style>.jstamp[aria-pressed=true] { box-shadow:0 0 0 4px var(--accent); }</style>
       <div class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[760px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
           <div class="flex items-center gap-3">
@@ -89,6 +91,8 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
           <div class="text-base short:text-sm text-muted">글 상자를 누르고 키보드의 마이크를 누르면 말로 쓸 수 있어${cur.isDraft ? ' · <b class="text-accent">아직 저장 전인 글이야</b>' : ''}</div>`}
           <div class="flex flex-wrap items-center gap-3"><div class="text-lg font-semibold flex-1 min-w-0 narrow:basis-full">빙상 연습${guessing() ? `<div data-ref="guess" class="text-base short:text-sm font-normal text-muted">${admin ? '시간표대로 채운 시간이에요. 다르면 고쳐 주세요' : '시간표대로 채웠어. 다르면 고쳐 줘'}</div>` : ''}</div>
             ${step(-30, 'minus', '30분 빼기')}<div class="w-36 text-center text-2xl short:text-xl font-bold nums whitespace-nowrap"><span data-ref="ice">${hm(cur.iceMin)}</span></div>${step(30, 'plus', '30분 더하기')}</div>
+          ${!admin && needsStamp(cur.date) ? `<div class="flex flex-wrap items-center gap-3"><div class="text-lg short:text-base font-semibold flex-1 min-w-0 narrow:basis-full">어떤 도장을 찍을까?</div>
+            <div class="flex gap-2">${STICKERS.map(([name, svg], i) => `<button data-action="jstamp" data-value="${i}" aria-pressed="${cur.pick === i}" aria-label="${name} 도장" class="jstamp w-16 h-16 short:w-12 short:h-12 p-1 rounded-full">${svg}</button>`).join('')}</div></div>` : ''}
           ${error ? `<div class="text-lg font-semibold text-[color:var(--prep)]">${esc(error)}</div>` : ''}
           <div class="flex gap-3">
             ${!admin && needsStamp(cur.date) ? `<button data-action="jpaper" class="h-16 short:h-12 px-5 rounded-2xl text-lg short:text-base font-semibold bg-surface2 whitespace-nowrap">노트에 썼어요</button>` : ''}
@@ -113,7 +117,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     if (!r.ok) { error = '저장 공간이 부족해서 저장하지 못했어요. 이 창을 닫지 말고 엄마·아빠에게 보여 줘'; render(); return; }
     dropDraft();
     if ((paper || note) && needsStamp(cur.date)) {
-      if (!repo.stampDay(cur.date).ok) { error = '글은 저장했는데 도장을 못 찍었어요. 다시 눌러 줘'; render(); return; }
+      if (!repo.stampDay(cur.date, cur.pick).ok) { error = '글은 저장했는데 도장을 못 찍었어요. 다시 눌러 줘'; render(); return; }
       firstStamp = true;
     }
     close({ saved: true, stamped: firstStamp });
@@ -143,6 +147,10 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
         cur.touched.iceMin = true; readNote(); keepDraft();
         el.querySelector('[data-ref="guess"]')?.remove();
         el.querySelector('[data-ref="ice"]').textContent = hm(cur.iceMin); // 전체를 다시 그리면 키보드·받아쓰기가 끊긴다
+        break;
+      case 'jstamp': // 여기도 다시 그리지 않는다
+        cur.pick = Number(b.dataset.value);
+        for (const x of el.querySelectorAll('[data-action="jstamp"]')) x.setAttribute('aria-pressed', String(Number(x.dataset.value) === cur.pick));
         break;
       case 'jpaper': save(true); break;
       case 'jsave': save(false); break;

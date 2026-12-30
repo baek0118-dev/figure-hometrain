@@ -7,6 +7,7 @@ import { CAT_KO, esc, minutes, plain } from '../format.js';
 import { icon, catDot, backBtn } from '../icons.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 import { stickerBoard, hasSticker } from '../../domain/sticker.js';
+import { STICKERS, stampMark } from '../stickers.js';
 import { recipeItems } from '../../domain/recipes.js';
 import { saveAsRecipe } from '../recipeSheets.js';
 
@@ -15,13 +16,6 @@ const DIF = [['easy', '👍', '혼자서도 척척!'], ['confusing', '🤔', '�
 const NEXT_MODE = { progress: '다음엔 레벨업 데이!', recovery: '다음엔 회복 데이 — 몸을 풀어 주자', normal: '다음에도 지금처럼 즐겁게' };
 
 // 스티커 판 — 설계 2026-12-28 finish D. 줄로 칸을 나눈 빙판(링크 모양)에 스티커 하나를 끌거나 눌러 붙인다.
-const sticker = body => `<svg viewBox="0 0 48 48" class="w-full h-full" aria-hidden="true"><circle cx="24" cy="24" r="22" fill="#fff" stroke="#8fa9b8" stroke-width="2"/>${body}</svg>`;
-const STICKERS = [
-  ['별', sticker('<path d="M24 9l4.4 9.4 10.1 1.3-7.4 7 1.9 10.1-9-5-9 5 1.9-10.1-7.4-7 10.1-1.3z" fill="#f5b301"/>')],
-  ['스케이트', sticker('<path d="M15 11h10v11l11 4v7H15z" fill="#7a4fd0"/><path d="M19 33v5M31 33v5M12 38h25q3 0 3-4" fill="none" stroke="#34495a" stroke-width="3" stroke-linecap="round"/>')],
-  ['눈송이', sticker('<path d="M24 9v30M11 16.5l26 15M11 31.5l26-15M20 11l4 4 4-4M20 37l4-4 4 4" fill="none" stroke="#1688c9" stroke-width="3" stroke-linecap="round"/>')],
-  ['하트', sticker('<path d="M24 37C13 29 10 24 10 19a7 7 0 0 1 14-2 7 7 0 0 1 14 2c0 5-3 10-14 18z" fill="#e8508a"/>')],
-];
 const BOARD_CSS = `
 .st-rink { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); width:min(100%,460px); border:4px solid var(--trail, var(--accent)); border-radius:34px; overflow:hidden; }
 .st-cell { aspect-ratio:1; padding:4px; box-shadow:0 0 0 1px var(--trail, var(--accent)); }
@@ -105,7 +99,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     } else {
       body = `${summary()}
         ${board()}
-        ${stamped ? `<div class="text-xl short:text-lg font-semibold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>` : ''}
+        ${stamped ? `<div class="text-xl short:text-lg font-semibold text-accent flex items-center gap-2">${stampMark(repo.sessions(), session.date)}도장 쾅! 일지까지 최고야</div>` : ''}
         <div class="mt-2 flex flex-wrap justify-center gap-3">
           ${stamped ? '' : `<button data-action="journal" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-accent text-white flex items-center gap-3">${icon('book')}일지 쓰기</button>`}
           <button data-action="backup" style="${keep().button ? '' : 'display:none'}" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('save')}클라우드에 보관</button>

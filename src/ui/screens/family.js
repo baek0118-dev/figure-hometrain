@@ -7,6 +7,7 @@ import { esc, hm } from '../format.js';
 import { tapGuard } from '../tap-guard.js';
 import { wallet } from '../../domain/coupons.js';
 import { icon } from '../icons.js';
+import { stampMark } from '../stickers.js';
 
 const UNDO_MS = 7 * 86400000;
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -24,7 +25,7 @@ export function mountFamily(el, { store, repo, today, journal, opinions, sync, o
     const body = `<div class="w-12 shrink-0 text-center"><div class="text-sm font-semibold ${isToday ? 'text-accent' : 'text-muted'}">${WD[weekday(d.date)]}</div><div class="text-xl font-bold nums ${d.future ? 'text-muted' : ''}">${Number(d.date.slice(8))}</div></div>
       <div class="flex-1 min-w-0"><div class="text-lg font-semibold ${parts ? '' : 'text-muted'}">${parts || (d.future ? '' : '기록 없음')}</div>
         ${d.note ? `<div class="text-base text-muted leading-relaxed whitespace-pre-line line-clamp-3">${esc(d.note)}</div>` : ''}</div>
-      ${d.stamp ? `<span class="text-accent text-xl">${icon('medal')}</span>` : ''}`;
+      ${d.stamp ? `<span class="text-accent text-xl">${stampMark(repo.sessions(), d.date)}</span>` : ''}`;
     const cls = 'w-full min-h-[64px] py-3 border-t border-line flex items-center gap-3 text-left';
     return d.future ? `<div class="${cls}">${body}</div>` : `<button data-action="journal" data-date="${d.date}" class="${cls}">${body}</button>`;
   }
