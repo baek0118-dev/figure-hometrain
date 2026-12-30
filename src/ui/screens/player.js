@@ -187,9 +187,8 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     if (my !== clipToken || !clip?.blob) return; // 그사이 다음 동작으로 넘어감 · 영상 없음
     clipTrim = clip.trim ?? {};
     videoUrl = URL.createObjectURL(clip.blob);
-    $('clip').innerHTML = `<video playsinline muted preload="auto" src="${videoUrl}"></video>`;
+    $('clip').innerHTML = `<video playsinline preload="auto" src="${videoUrl}"></video>`;
     const v = $('clip').firstElementChild;
-    v.muted = true; // innerHTML 의 muted 는 기본값만 바꾼다
     setRate(v);
     v.addEventListener('loadedmetadata', () => { v.currentTime = clipTrim.startSec ?? 0; });
     v.addEventListener('error', () => {
@@ -213,7 +212,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     $('clip').classList.toggle('is-on', clipOn);
     setVideoBtn();
     $('nudge').style.opacity = '0';
-    if (clipOn) { figure?.stop(); runClip(false); } else { v.pause(); playFigure(true); }
+    if (clipOn) { figure?.stop(); v.muted = false; runClip(false); } else { v.pause(); playFigure(true); }
     showBig(); // 영상 중에는 '3 / 10' 대신 '10회'
   }
 
@@ -228,7 +227,8 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
       if (!v.seeking && (v.ended || v.currentTime >= end || v.currentTime < start - 0.3)) v.currentTime = start;
       v.style.opacity = v.seeking || v.currentTime > end - 0.2 * v.playbackRate ? '0' : '1';
     }
-    if (v.paused) v.play().catch(() => {});
+    v.volume = Math.min(1, audio.gain() ?? 1); // 앱 소리 크기·밤 저소음에 맞춤 (아이패드는 기기 소리 크기를 따른다)
+    if (v.paused) v.play().catch(e => { if (e.name === 'NotAllowedError') v.muted = true; }); // 소리째 못 틀면 다음 박자에 소리 없이라도
   }
 
   // 천천히는 내 영상에도 (새 영상을 읽어도 유지되게 기본 속도까지)
