@@ -399,7 +399,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
       places: plan.places, mode: plan.mode, source: plan.source ?? 'rule', quiet: !!plan.quiet,
       slots: plan.slots,
       planned: plan.items.map(i => ({ exerciseId: i.exerciseId, block: i.block, slot: i.slot, level: i.level, sets: i.sets, workSec: i.workSec, reps: i.reps, restSec: i.restSec, source: i.source })),
-      removed: store.get().removed ?? [],
+      removed: plan.source === 'single' ? [] : store.get().removed ?? [],
       results: [], activeSec: 0, status: 'partial', evaluation: null, journalChecked: false, stamp: false,
     };
   }
@@ -422,7 +422,8 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     music?.stop(); voice?.stop();
     dropClip();
     wake.release();
-    repo.saveSession(session);
+    // 하나짜리를 눌러만 보고 나온 것은 기록이 아니다
+    if (session.source !== 'single' || session.results.some(r => r.setsDone > 0)) repo.saveSession(session);
     onFinish(session);
   }
 

@@ -1,7 +1,7 @@
 // 완료 평가 모달 — 설계 §4.4 + 메모 2026-10-12-app-flow-ui-design §2.4: ① 몸 ② 동작 두 단계 → 요약 3줄.
 // 일지·도장은 여기서 묻지 않고 메뉴·스탯의 카드로(그날 자정까지). 버튼은 원거리 원터치(≥300×260), 세로에서는 쌓기.
 import { byId } from '../../data/exercises.js';
-import { sessionXp, rebuildStats } from '../../domain/xp.js';
+import { rebuildStats } from '../../domain/xp.js';
 import { milestones, partialMessage } from '../../domain/cheer.js';
 import { CAT_KO, esc, minutes, plain } from '../format.js';
 import { icon, catDot, backBtn } from '../icons.js';
@@ -47,7 +47,8 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
       <div class="text-2xl short:text-xl font-semibold tracking-tight">${label}</div></button>`;
 
   function summary() {
-    const xp = sessionXp(session);
+    const day = repo.sessions().filter(x => x.date === session.date);
+    const xp = rebuildStats(day).xp, activeSec = day.reduce((n, x) => n + (x.activeSec ?? 0), 0);
     const after = repo.stats();
     const ms = milestones(before, after);
     const p = repo.progress();
@@ -58,7 +59,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     const next = p.restSuggested ? '내일은 쉬어도 괜찮아. 몸도 쉬어야 커!' : NEXT_MODE[p.nextMode] ?? '';
     return `
       <div class="kicker">Today</div>
-      <div class="text-[44px] portrait:text-3xl short:text-3xl font-bold tracking-tight leading-tight -mt-4 short:-mt-2">오늘 <span class="text-accent nums">${session.activeSec >= 60 ? `${minutes(session.activeSec)}분` : '잠깐'}</span> 운동했어요</div>
+      <div class="text-[44px] portrait:text-3xl short:text-3xl font-bold tracking-tight leading-tight -mt-4 short:-mt-2">오늘 <span class="text-accent nums">${activeSec >= 60 ? `${minutes(activeSec)}분` : '잠깐'}</span> 운동했어요</div>
       ${line2 ? `<div class="text-2xl portrait:text-xl short:text-lg font-semibold">${esc(line2)}</div>` : ''}
       ${xpChips ? `<div class="flex flex-wrap justify-center gap-2">${xpChips}</div>` : ''}
       ${next ? `<div class="text-xl short:text-lg font-semibold text-muted">${esc(next)}</div>` : ''}
@@ -92,7 +93,8 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     stale = false;
     if (!session) { el.innerHTML = ''; return; }
     let body = '';
-    const head = session.status === 'partial'
+    const single = session.source === 'single';
+    const head = session.status === 'partial' && !single
       ? `<div class="text-xl short:text-base font-semibold text-muted">${esc(plain(partialMessage({ date: session.date })))}</div>` : '';
     if (step === 1) {
       body = `${head}<div class="flex flex-col items-center gap-1"><div class="kicker">1 / 2</div><div class="text-[40px] portrait:text-3xl short:text-2xl font-bold tracking-tight">오늘 몸은 어땠어?</div></div>
@@ -107,8 +109,8 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
         <div class="mt-2 flex flex-wrap justify-center gap-3">
           ${stamped ? '' : `<button data-action="journal" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-accent text-white flex items-center gap-3">${icon('book')}일지 쓰기</button>`}
           <button data-action="backup" style="${keep().button ? '' : 'display:none'}" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('save')}클라우드에 보관</button>
-          ${recipeSaved || !doneMain().length ? '' : `<button data-action="saveRecipe" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('plus')}레시피로 저장</button>`}
-          <button data-action="close" class="h-20 short:h-14 px-12 portrait:px-8 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-ink text-bg flex items-center gap-3">${icon('chart')}내 스탯 보기</button>
+          ${single || recipeSaved || !doneMain().length ? '' : `<button data-action="saveRecipe" class="h-20 short:h-14 px-8 portrait:px-6 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-surface2 flex items-center gap-3">${icon('plus')}레시피로 저장</button>`}
+          <button data-action="close" class="h-20 short:h-14 px-12 portrait:px-8 whitespace-nowrap rounded-[22px] text-2xl short:text-xl font-bold bg-ink text-bg flex items-center gap-3">${single ? '첫 화면으로' : `${icon('chart')}내 스탯 보기`}</button>
         </div>
         <div data-ref="backupMsg" class="text-lg short:text-base font-semibold ${backupMsg ? 'text-accent' : 'text-muted'} -mt-4 short:mt-0">${esc(backupMsg || keepLine())}</div>`;
     }
@@ -137,9 +139,10 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
 
   function open(s) {
     session = { ...s };
-    step = 1; rpe = null; backupMsg = ''; stamped = false; recipeSaved = false;
+    step = 1; rpe = null; backupMsg = ''; recipeSaved = false;
+    stamped = repo.sessions().some(x => x.date === s.date && x.stamp); // 일지로 먼저 받은 도장
     drag = null; stuck = false; stickerMsg = '';
-    const others = repo.sessions().filter(x => x.id !== s.id);
+    const others = repo.sessions().filter(x => x.date !== s.date); // 요약은 하루치
     before = rebuildStats(others);
     levelsBefore = { ...repo.progress().levels };
     render();

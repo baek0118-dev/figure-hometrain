@@ -10,6 +10,7 @@ import { icon, catDot, backBtn } from '../icons.js';
 import { stageFor } from '../../data/level2.js';
 import { weeklyLoad, loadMessage } from '../../domain/load.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
+import { toEvaluate, doneCount } from '../../domain/single.js';
 import { trailDeco } from './records.js';
 import { createRecipeSheets, saveAsRecipe } from '../recipeSheets.js';
 
@@ -18,11 +19,13 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, onPick, onStart, home = () => 'menu' }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, onPick, onStart, onSingle, onEvaluate, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
-  let sheet = null; // 첫 화면에서 연 창: 'alerts' | 'picks' | 'change' | 'recipes' (바꾸기 창 editSlot 은 이 위에 뜬다)
+  let long = false; // 추천 카드 대신 '이어서 하기'(긴 메뉴) 화면을 보는 중
+  let groupId = null; // 'group' 창이 보여 주는 묶음
+  let sheet = null; // 첫 화면에서 연 창: 'group' | 'alerts' | 'picks' | 'change' | 'recipes' (바꾸기 창 editSlot 은 이 위에 뜬다)
   let savedMenu = null; // 바꾸기 창에서 방금 레시피로 담은 본운동 — 두 번 눌러도 하나만
   let drag = null; // 끌어 옮기는 중인 줄 — 이 동안은 다시 그리지 않는다
   const flash = msg => {
@@ -35,26 +38,30 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   // 쉬는 날·스트레칭만·늦은 때는 고를 것이 적어 한 화면에 그대로 다 보인다
   const classic = plan => !!(plan.fullRest || plan.stretchOnly || plan.tooLate);
 
+  // 추천 카드 화면: 보통 날(긴 메뉴를 열지 않았을 때)과 얼음 타는 날
+  const showCards = plan => (plan.fullRest ? !!plan.iceDay : !classic(plan) && !long);
+  const JUMP_FULL = '오늘 점프는 다 했어';
+
   // 장소와 길이
-  function conditions(st, size) {
+  function conditions(st, size, places = false) {
     const light = st.pick?.id === 'light';
     const placeBtn = p => `<button data-action="place" data-place="${p}" class="${size} ${st.places.includes(p) ? 'on' : ''}">${PLACE_KO[p]}</button>`;
     const shortBtn = ([v, label]) => `<button data-action="short" data-short="${v ?? ''}" ${light ? 'disabled' : ''} class="${size} nums ${(st.short ?? null) === v ? 'on' : ''}">${label}</button>`;
-    return `<div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>
-        <div class="seg ${light ? 'opacity-40' : ''}">${SHORT_OPTIONS.map(shortBtn).join('')}</div>`;
+    return `<div class="seg">${['home', 'gym', 'park', 'playground'].map(placeBtn).join('')}</div>${places ? '' : `
+        <div class="seg ${light ? 'opacity-40' : ''}">${SHORT_OPTIONS.map(shortBtn).join('')}</div>`}`;
   }
 
   function header(st) {
     const stage = stageFor(today());
     return `
       <header class="shrink-0 px-7 portrait:px-4 short:px-3 pt-4 pb-2 short:py-1 flex flex-wrap items-center gap-x-3 gap-y-2">
-        ${home() === 'family' ? backBtn('family') : ''}
+        ${long ? backBtn('closeLong') : home() === 'family' ? backBtn('family') : ''}
         <div class="mr-auto min-w-0">
           <div class="text-base short:text-sm font-semibold text-muted">${dateLine(today())}</div>
           <div class="text-[26px] portrait:text-2xl short:text-xl font-bold tracking-tight truncate">${st.plan?.restDay ? '오늘은 푹 쉬자' : st.plan?.iceDay ? '얼음에서 신나게 타자' : '오늘도 해 볼까?'}</div>
           ${stage ? `<div class="text-base short:text-sm text-muted truncate">${stage.n}단계 ${stage.name} · 이번 달 목표: ${stage.goal}</div>` : ''}
         </div>
-        ${classic(st.plan) ? conditions(st, 'h-11 px-4 short:h-9 short:px-3 text-lg short:text-base') : ''}
+        ${classic(st.plan) || !long ? conditions(st, 'h-11 px-4 short:h-9 short:px-3 text-lg short:text-base', showCards(st.plan)) : ''}
       </header>`;
   }
 
@@ -115,10 +122,15 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (w?.cold && !plan.fullRest && !plan.stretchOnly && st.places.some(p => p === 'park' || p === 'playground')) {
       cards.push(notice('밖이 추워요. 웜업을 5분쯤 더 하고 시작해요.'));
     }
-    // 오늘 운동했는데 도장이 없으면 일지 카드, 아직 운동 전이면 빙상 연습을 물어봄(하루 한 번)
-    if (home() === 'family') { /* 일지는 아이가 쓴다 */ } else if (repo.sessions().some(s => s.date === today() && !s.stamp)) {
-      cards.push(`<button data-action="journal" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
-        <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰고 도장 받기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`);
+    // 오늘 운동했으면 하루 한 번 마무리(기분·스티커·일지), 평가만 하고 도장이 없으면 일지, 아직 운동 전이면 빙상 연습을 물어봄
+    const mine = repo.sessions().filter(s => s.date === today());
+    const gotStamp = mine.some(s => s.stamp);
+    const wide = (action, ico, text) => `<button data-action="${action}" data-date="${today()}" class="card w-full min-h-[64px] rounded-2xl px-5 py-3 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
+        <span class="text-accent text-2xl">${icon(ico)}</span><span class="flex-1">${text}</span><span class="text-accent text-2xl">${icon('medal')}</span></button>`;
+    if (home() === 'family') { /* 일지는 아이가 쓴다 */ } else if (toEvaluate(mine, today())) {
+      cards.push(wide('evaluate', 'check', gotStamp ? '오늘 마무리하기' : '오늘 마무리하고 도장 받기'));
+    } else if (mine.length && !gotStamp) {
+      cards.push(wide('journal', 'book', '오늘 훈련일지 쓰고 도장 받기'));
     } else if (!plan.restDay && !plan.stretchOnly && !repo.day(today()) && !st.iceDismissed) {
       cards.push(notice('오늘 빙상 연습도 했어?', small('journal', '적기', true) + small('iceLater', '다음에')));
     }
@@ -253,19 +265,50 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
         </div>`;
   }
 
+  // 운동 하나를 시작하는 단추 두 모양: 추천 카드, 묶음 창의 줄
+  const singleSub = i => (i.full ? JUMP_FULL : `${i.min}분${i.impact ? ' · 강한 착지' : ''}`);
+  const singleGo = i => (i.full ? 'disabled' : `data-action="single" data-id="${i.id}"`);
+  const doneMark = i => (i.done ? `<span class="flex items-center gap-1 text-base font-bold text-accent">${icon('check')}했어</span>` : '');
+  const singleCard = (i, group) => `<button ${singleGo(i)} class="card rounded-[22px] p-5 short:p-3 min-h-[168px] short:min-h-[104px] text-left flex flex-col gap-2 short:gap-1">
+      <span class="flex items-center gap-2 text-base short:text-sm font-semibold text-muted">${catDot(i.group)}${group}</span>
+      <span class="text-[22px] short:text-lg font-bold leading-snug break-keep">${esc(i.name)}</span>
+      <span class="mt-auto w-full flex items-center justify-between gap-2"><span class="text-base text-muted nums">${singleSub(i)}</span>${doneMark(i) || (i.full ? '' : `<span class="text-accent text-xl">${icon('play')}</span>`)}</span></button>`;
+  const singleRow = i => `<button ${singleGo(i)} class="w-full min-h-[72px] rounded-2xl bg-surface2 px-4 py-2 text-left flex items-center gap-3">
+      <span class="flex-1 min-w-0"><span class="block text-xl font-semibold break-keep">${esc(i.name)}</span><span class="block text-base text-muted nums">${singleSub(i)}</span></span>
+      ${doneMark(i)}${i.full ? '' : `<span class="text-accent text-2xl">${icon('play')}</span>`}</button>`;
+  const findGroup = st => st.singles?.groups.find(g => g.id === groupId);
+  const groupSheet = st => { const g = findGroup(st); return sheetFrame('closeSheet', '하나 고르기', g.name, g.items.map(singleRow).join('')); };
+  const groupBtn = (g, label = g.name) => `<button data-action="group" data-group="${g.id}" class="min-h-[64px] short:min-h-[48px] px-4 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-lg short:text-base font-semibold flex items-center gap-2.5 text-left break-keep">${catDot(g.id)}<span class="flex-1">${label}</span></button>`;
+
+  function cardsView(st, list) {
+    const { cards, groups } = st.singles;
+    const done = doneCount(repo.sessions(), today());
+    const lead = done ? `오늘 ${done}개 했어. 이것만 해도 오늘은 성공!` : st.plan.iceDay ? '얼음에 힘을 쓰는 날이라 가벼운 것만 모았어.' : '하나만 골라서 해 봐. 하나만 해도 성공!';
+    return shell(`${header(st)}
+      <div data-ref="cards" class="scroll-y flex-1 min-h-0 flex flex-col gap-4 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 pb-2 short:pt-1">
+        ${list.length ? `<div class="shrink-0">${alertRow(list)}</div>` : ''}
+        <div class="shrink-0"><div class="text-2xl short:text-xl font-bold tracking-tight">오늘의 추천</div><div class="text-lg short:text-base text-muted nums">${lead}</div></div>
+        <div class="shrink-0 grid gap-3 short:gap-2 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">${cards.map(c => singleCard(c, groups.find(g => g.id === c.group)?.name ?? '')).join('')}</div>
+        <div class="shrink-0 text-lg short:text-base font-bold">직접 고르기</div>
+        <div class="shrink-0 grid gap-3 short:gap-2 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">${groups.map(g => groupBtn(g)).join('')}</div>
+      </div>
+      <div class="shrink-0 flex gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-3 pb-6 portrait:pb-4 short:pt-1 short:pb-2">
+        ${st.plan.iceDay ? more('restStretch', 'sparkle', '스트레칭 이어서 하기') : more('long', 'play', '이어서 하기') + more('recipes', 'book', '나만의 레시피')}
+      </div>`, overlays(st, list));
+  }
+
   function overlays(st, list) {
-    return `${sheet === 'alerts' ? sheetFrame('closeSheet', 'Notice', '알림', list.slice(1).join('')) : ''}
+    return `${sheet === 'group' ? groupSheet(st) : ''}${sheet === 'alerts' ? sheetFrame('closeSheet', 'Notice', '알림', list.slice(1).join('')) : ''}
       ${sheet === 'picks' ? picksSheet(st) : ''}${sheet === 'change' ? changeSheet(st) : ''}
       ${recipes.html(sheet === 'recipes')}
       ${editSlot != null ? editSheet(st) : ''}
       ${toast ? `<div class="fixed z-50 left-1/2 -translate-x-1/2 bottom-32 px-6 py-4 rounded-2xl bg-ink text-bg text-xl font-semibold">${esc(toast)}</div>` : ''}`;
   }
 
-  // 완전 휴식(2027-01-01 부터 목요일, 그 전엔 일요일)과 얼음 타는 날: 메뉴 대신 쉬는 날 카드 + 작은 '스트레칭만' 버튼
+  // 완전 휴식(2027-01-01 부터 목요일, 그 전엔 일요일): 메뉴 대신 쉬는 날 카드 + 가벼운 묶음 + 작은 '스트레칭만' 버튼
   function restView(st, list) {
-    const [ico, kicker, title, text] = st.plan.iceDay
-      ? ['sparkle', 'Ice Day', '오늘은 얼음 타는 날', '지상훈련은 쉬고 얼음에 힘을 써요.<br>타고 와서 스트레칭으로 마무리해요.']
-      : ['bed', 'Rest Day', '오늘은 쉬는 날', `${WD[weekday(st.plan.date)]}요일은 빙상도 지상도 모두 쉬어요.<br>푹 쉬어야 몸이 크고 점프도 튼튼해져요.`];
+    const [ico, kicker, title, text] = ['bed', 'Rest Day', '오늘은 쉬는 날', `${WD[weekday(st.plan.date)]}요일은 빙상도 지상도 모두 쉬어요.<br>푹 쉬어야 몸이 크고 점프도 튼튼해져요.`];
+    const groups = st.singles?.groups ?? [];
     return shell(`${header(st)}
       <div class="flex-1 min-h-0 scroll-y flex flex-col items-center justify-center gap-3 px-7 portrait:px-4 short:px-3 py-4 short:py-2">
         ${list.length ? `<div class="w-[640px] max-w-full">${alertRow(list)}</div>` : ''}
@@ -275,11 +318,14 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
           <div class="text-[32px] portrait:text-[28px] short:text-2xl font-bold tracking-tight leading-tight">${title}</div>
           <div class="text-lg short:text-base font-medium text-muted leading-relaxed">${text}</div>
           <button data-action="restStretch" class="mt-3 short:mt-1 h-12 px-5 rounded-xl bg-surface2 text-base font-semibold flex items-center gap-2">${icon('sparkle')}가볍게 스트레칭만 할래요</button>
+          ${groups.map(g => groupBtn(g, `${g.name} 하나만`)).join('')}
         </div>
       </div>`, overlays(st, list));
   }
 
   const startBtn = plan => `<button data-action="start" class="w-full short:flex-1 h-[84px] short:h-14 rounded-[22px] bg-go text-ongo text-[26px] short:text-xl font-bold tracking-tight flex items-center justify-center gap-3">${icon('play')}시작하기 <span class="text-lg font-semibold opacity-80 nums">${minutes(plan.totalSec)}분</span></button>`;
+
+  const more = (action, ico, label) => `<button data-action="${action}" class="flex-1 min-w-0 h-16 short:h-14 px-4 short:px-2 narrow:px-1 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-xl short:text-base narrow:text-sm font-bold flex items-center justify-center gap-2 short:gap-1 narrow:gap-1 narrow:flex-col whitespace-nowrap">${icon(ico)}${label}</button>`;
 
   function render() {
     if (drag) return; // 끄는 동안 다시 그리면 손잡이가 사라진다 — 놓을 때 그린다
@@ -296,12 +342,14 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const plan = st.plan;
     const list = alerts(st);
     if (sheet === 'alerts' && list.length < 2) sheet = null;
+    if (classic(plan)) long = false;
+    if (sheet === 'group' && (!findGroup(st) || (classic(plan) && !plan.fullRest))) sheet = null;
     if (sheet === 'picks' && !st.picks.length) sheet = null;
     if (classic(plan) && (sheet === 'picks' || sheet === 'change' || (sheet === 'recipes' && !recipes.isEditing()))) sheet = null;
     if (!plan.slots?.[editSlot]) editSlot = null;
+    if (showCards(plan) && st.singles) { el.innerHTML = cardsView(st, list); keepScroll(); return; }
     if (plan.fullRest) { el.innerHTML = restView(st, list); return; }
     if (!classic(plan)) {
-      const more = (action, ico, label) => `<button data-action="${action}" class="flex-1 min-w-0 h-16 short:h-14 px-4 short:px-2 narrow:px-1 rounded-2xl bg-surface ring-1 ring-[color:var(--line)] text-xl short:text-base narrow:text-sm font-bold flex items-center justify-center gap-2 short:gap-1 narrow:gap-1 narrow:flex-col whitespace-nowrap">${icon(ico)}${label}</button>`;
       el.innerHTML = shell(`
       ${header(st)}
       <div class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
@@ -451,6 +499,15 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
         flash(name ? `'${name}'에 담았어` : '저장하지 못했어. 다시 눌러 줘');
         break;
       }
+      case 'long': long = true; render(); break;
+      case 'closeLong': long = false; editSlot = null; sheet = null; render(); break;
+      case 'group': groupId = b.dataset.group; sheet = 'group'; render(); break;
+      case 'single': {
+        const err = onSingle(b.dataset.id);
+        if (err) flash(err === 'contacts' ? `${JUMP_FULL}. 다른 걸 해 볼까?` : ERR_KO[err] ?? '지금은 할 수 없어. 다른 걸 골라 줘');
+        break;
+      }
+      case 'evaluate': onEvaluate(); break;
       case 'closeSheet': sheet = null; render(); break;
       case 'trim': store.set({ plan: trimToFit(st.plan) }); break;
       case 'restLight': sheet = null; store.set({ restStretch: true, restDismissed: true, loadDismissed: true }); rebuildPlan(); break;
@@ -461,7 +518,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'restBack': store.set({ restStretch: false }); rebuildPlan(); break;
       case 'backup': backup.run().then(r => { if (BACKUP_MSG[r]) flash(BACKUP_MSG[r]); }); break;
       case 'backupLater': store.set({ backupDismissed: true }); break;
-      case 'pick': editSlot = null; sheet = null; onPick(b.dataset.pick); render(); break;
+      case 'pick': editSlot = null; sheet = null; long = true; onPick(b.dataset.pick); render(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'opinions': opinions.open(); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
@@ -480,11 +537,11 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   el.addEventListener('input', e => recipes.input(e.target));
 
   store.subscribe((st, prev) => {
-    if (st.screen !== 'menu') { sheet = null; editSlot = null; recipes.drop(); }
-    if (st.screen === 'menu' && (st.plan !== prev.plan || st.picks !== prev.picks || st.pick !== prev.pick || st.recipeName !== prev.recipeName || st.recipeNote !== prev.recipeNote || st.places !== prev.places ||
+    if (st.screen !== 'menu') { sheet = null; editSlot = null; long = false; recipes.drop(); }
+    if (st.screen === 'menu' && (st.plan !== prev.plan || st.singles !== prev.singles || st.picks !== prev.picks || st.pick !== prev.pick || st.recipeName !== prev.recipeName || st.recipeNote !== prev.recipeNote || st.places !== prev.places ||
       st.short !== prev.short || st.restDismissed !== prev.restDismissed || st.screen !== prev.screen ||
       st.updateReady !== prev.updateReady || st.backupDismissed !== prev.backupDismissed || st.recordsTick !== prev.recordsTick ||
       st.weather !== prev.weather || st.weatherDismissed !== prev.weatherDismissed)) render();
   });
-  return { render, isOpen: () => editSlot != null || sheet != null, back: () => { if (recipes.isEditing()) recipes.back(); else if (editSlot != null) editSlot = null; else sheet = null; render(); } };
+  return { render, praise: flash, isOpen: () => editSlot != null || sheet != null || long, back: () => { if (recipes.isEditing()) recipes.back(); else if (editSlot != null) editSlot = null; else if (sheet != null) sheet = null; else long = false; render(); } };
 }

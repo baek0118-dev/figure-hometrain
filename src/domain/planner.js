@@ -109,6 +109,13 @@ export function contacts(items) {
   }, 0);
 }
 
+// 그날 이미 한 착지 수. 하나씩 나눠 해도 하루 한도는 하나
+export function contactsDone(history, date) {
+  return history.filter(s => s.date === date).reduce((sum, s) => sum + contacts((s.results ?? []).map(r => ({
+    exerciseId: r.exerciseId, sets: r.setsDone, reps: s.planned?.find(i => i.exerciseId === r.exerciseId)?.reps,
+  }))), 0);
+}
+
 // ── 아이템 만들기 ────────────────────────────────────
 function levelValues(ex, level) {
   const l = ex.levels[Math.min(level, ex.levels.length) - 1];
@@ -255,7 +262,8 @@ export function buildRulePlan(args) {
   const notes = [];
   const table = day?.slots?.find(s => s.fixed)?.fixed.map(r => r.id); // 금요일 점프 표
   const jumpTable = table && { jumpTable: table };
-  const contactLimit = Math.floor(Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity) * (day?.contactScale ?? (cut.half ? 0.5 : 1)));
+  const dayContacts = Math.floor(Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity) * (day?.contactScale ?? (cut.half ? 0.5 : 1)));
+  const contactLimit = Math.max(0, dayContacts - contactsDone(history, date));
 
   // 일요일 완전 휴식(훈련 내용 검토 §116·132, 3단계): 메뉴 없이 쉬는 날. 원하면 스트레칭(쿨다운)만.
   // 평일에도 쉬자는 안내·주 10시간 안내에서 '스트레칭만'을 고르면 같은 스트레칭만.

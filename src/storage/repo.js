@@ -83,12 +83,19 @@ const withFullId = s => (s.startedAt && /^S-\d{4}-\d\d-\d\d-\d+$/.test(s.id) ? {
 
 const byTime = (a, b) => a.date.localeCompare(b.date) || (a.startedAt ?? 0) - (b.startedAt ?? 0);
 
+// 하나씩 골라 한 날은 평가가 하루 한 번: 그 전에 한 그날 하나짜리들을 평가한 기록에 합쳐 본다. 같은 동작은 한 번만
+function evaluatedDay(s, list) {
+  const day = list.filter(x => x === s || (x.source === 'single' && x.date === s.date && (x.startedAt ?? 0) <= (s.startedAt ?? 0)));
+  const did = new Map(day.flatMap(x => x.results ?? []).filter(r => r.setsDone > 0).map(r => [r.exerciseId, r]));
+  return { ...s, planned: day.flatMap(x => x.planned ?? []), results: [...did.values()] };
+}
+
 // 기록을 처음부터 다시 돌려 진도 계산 (빼기 기록 → 평가 순)
 export function replayProgress(sessions) {
   let p = emptyProgress();
   for (const s of [...sessions].sort(byTime)) {
     if (s.removed?.length) p = recordRemovals(p, s.removed, s.date);
-    if (s.evaluation) p = applyEvaluation(p, s, s.evaluation);
+    if (s.evaluation) p = applyEvaluation(p, evaluatedDay(s, sessions), s.evaluation);
   }
   return p;
 }

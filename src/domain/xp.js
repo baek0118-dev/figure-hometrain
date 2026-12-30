@@ -27,16 +27,15 @@ export function sessionXp(session) {
 export function rebuildStats(sessions) {
   const xp = emptyXp();
   let totalActiveSec = 0;
-  let totalStamps = 0;
-  const dates = new Set();
+  const dates = new Set(), stamped = new Set(); // 하루에 하나씩 여러 번 해도 하루는 한 번
   for (const s of sessions) {
     const sx = sessionXp(s);
     for (const c of CATEGORIES) xp[c] += sx[c];
     totalActiveSec += s.activeSec ?? 0;
-    if (s.stamp) totalStamps++;
+    if (s.stamp) stamped.add(s.date);
     dates.add(s.date);
   }
-  return { xp, totalActiveSec, totalSessions: sessions.length, totalStamps, trainedDates: [...dates].sort() };
+  return { xp, totalActiveSec, totalSessions: dates.size, totalStamps: stamped.size, trainedDates: [...dates].sort() };
 }
 
 // Lv1→2 100, 이후 +50 씩 (100, 150, 200, 250 …)

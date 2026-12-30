@@ -75,7 +75,8 @@ export function mountStats(el, { store, repo, today, journal, coupons, home = ()
           ${change('days', '운동한 날', v => `${v}일`, d => `${d}일 더 했어! 멋지다`)}
           ${change('minutes', '운동 시간', hm, d => `${hm(d)} 더 늘었어! 대단해`)}
         </div>`;
-    const pending = repo.sessions().some(x => x.date === t && !x.stamp) || !repo.day(t);
+    const mine = repo.sessions().filter(x => x.date === t); // 도장 받은 뒤 하나 더 해도 다시 묻지 않는다
+    const pending = !mine.some(x => x.stamp) && (mine.length > 0 || !repo.day(t));
     const stampCard = stamped ? `<div class="shrink-0 mx-6 portrait:mx-3 mt-1 text-2xl font-bold text-accent flex items-center gap-2">${icon('medal')}도장 쾅! 일지까지 최고야</div>`
       : pending && home() !== 'family' ? `<button data-action="journal" data-date="${t}" class="card shrink-0 mx-6 portrait:mx-3 mt-1 min-h-[64px] rounded-2xl px-5 text-left text-lg font-semibold flex items-center gap-3 border-2 border-accent">
           <span class="text-accent text-2xl">${icon('book')}</span><span class="flex-1">오늘 훈련일지 쓰기</span><span class="text-accent text-2xl">${icon('medal')}</span></button>` : '';

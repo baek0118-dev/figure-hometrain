@@ -10,6 +10,7 @@ import { createVoice } from './engine/voice.js';
 import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
+import { buildSingles, singlePlan, toEvaluate, didTarget } from './domain/single.js';
 import { todayMenu } from './domain/picks.js';
 import { liveRecipes } from './domain/recipes.js';
 import { createBack, parentOf, cameFrom } from './ui/back.js';
@@ -126,6 +127,17 @@ store.subscribe((st, prev) => {
 document.addEventListener('pointerdown', () => { if (store.get().screen !== 'start' && audio.needsUnlock()) audio.unlock(); }, { capture: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyTheme(); syncIfVisible(); } });
 
+const planArgs = () => {
+  const { places, short, restStretch } = store.get();
+  const settings = repo.settings();
+  return {
+    date: today(), places,
+    quiet: isQuietTime(clockOf(nowDate()), places, settings),
+    history: repo.sessions(), progress: repo.progress(), settings,
+    maxTotalSec: short ?? null, restStretch, now: nowDate().getTime(),
+  };
+};
+
 // 오늘의 메뉴 (규칙 추천). 시간은 메뉴 길이를 자동으로 바꾸지 않고, 엄마가 고른 '짧게'만 반영.
 function rebuildPlan() {
   // '스트레칭만'·안내 닫기는 그날만 (앱을 켜 둔 채 날짜가 바뀌면 지움)
@@ -137,14 +149,8 @@ function rebuildPlan() {
       weather: null, weatherDismissed: false, ...(planned ? { places: [planned.place] } : {}) });
   }
   syncWeather();
-  const { places, short, restStretch } = store.get();
-  const settings = repo.settings();
-  const args = {
-    date: today(), places,
-    quiet: isQuietTime(clockOf(nowDate()), places, settings),
-    history: repo.sessions(), progress: repo.progress(), settings,
-    maxTotalSec: short ?? null, restStretch,
-  };
+  const args = planArgs();
+  const { places, settings } = args;
   const plan = buildRulePlan(args);
   // AI 추천이 있으면 첫 카드로. 지금 조건으로 안전 검사 후 사용
   const aiPlan = coach.planFor({ date: plan.date, places, quiet: plan.quiet, history: repo.sessions(), progress: repo.progress(), settings, rulePlan: plan });
@@ -153,7 +159,7 @@ function rebuildPlan() {
   const menuNow = todayMenu(args, plan, aiPlan, repo.recipes(), now);
   // 레시피를 못 하게 되어 추천으로 돌아갔으면 새로고침 뒤에도 추천
   if (now.pick?.id?.startsWith('recipe-') && menuNow.pick.id !== now.pick.id) local.set('pick', { date: today(), id: menuNow.pick.id });
-  store.set(menuNow);
+  store.set({ ...menuNow, singles: buildSingles(args) });
   plannedFor = planKey();
 }
 
@@ -200,7 +206,7 @@ const opinions = mountRequests(document.getElementById('journal'), { repo, today
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, keep, journal,
   onEvaluated: session => { coach.afterSession(session).then(r => store.set({ aiStatus: r.status })).catch(() => {}); },
-  onDone: () => { rebuildPlan(); store.set({ screen: 'stats' }); from = null; },
+  onDone: s => { rebuildPlan(); store.set({ screen: s?.source === 'single' ? 'menu' : 'stats' }); from = null; },
 });
 
 const player = mountPlayer(screens.player, {
@@ -209,12 +215,22 @@ const player = mountPlayer(screens.player, {
   voice: { start: onNext => { if (local.get('voiceNext')) voice.start(onNext); }, stop: () => voice.stop() },
   onFinish: session => {
     store.set({ lastSession: session, screen: 'menu' });
-    evaluate.open(session);
+    if (session.source !== 'single' && toEvaluate(repo.sessions(), session.date)) { evaluate.open(session); return; }
+    // 하나짜리와, 오늘 이미 평가한 날의 긴 메뉴: 묻지 않고 바로 첫 화면
+    rebuildPlan();
+    menu.praise(session.source !== 'single' || didTarget(session) ? '잘했어!' : '괜찮아, 나중에 또 하자');
   },
 });
 
 const menu = mountMenu(screens.menu, {
   store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, home,
+  onSingle: id => {
+    const { plan, error } = singlePlan(planArgs(), id); // 누른 순간의 장소·시간·남은 점프로 다시 짬
+    if (error) { rebuildPlan(); return error; }
+    store.set({ screen: 'player' });
+    player.begin(plan);
+  },
+  onEvaluate: () => { const s = toEvaluate(repo.sessions(), today()); if (s) evaluate.open(s); },
   onPick: id => {
     local.set('pick', { date: today(), id });
     const prev = store.get();
