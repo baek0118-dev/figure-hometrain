@@ -8,7 +8,7 @@ import { createTimer } from '../../engine/timer.js';
 import { cueFor } from '../../engine/cues.js';
 import { STICKMAN_CSS, poseSvg } from '../components/stickman.js';
 import { createFigure } from '../components/figure.js';
-import { UI, motionFactor, repDisplay, phaseOf } from '../uiconfig.js';
+import { UI, motionFactor, repDisplay, phaseOf, READY_SEC } from '../uiconfig.js';
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 
@@ -49,10 +49,14 @@ const LAYOUT_CSS = `
   .pl-big { font-size: ${UI.wide.bigFont}px; font-weight: 700; letter-spacing: -0.05em; } .pl-big.is-reps { font-size: ${UI.wide.repFont}px; }
   .pl-big em { font-style: normal; font-weight: 500; color: var(--muted); font-size: .55em; letter-spacing: -0.02em; margin-left: .08em; }
   .pl-next { height: ${UI.wide.nextH}px; }
+  .pl-more { display: none; }
   /* 쉬어요: 남은 시간이 크게, 다음 동작 그림은 작게 */
   [data-phase="rest"] .pl-main { grid-template-columns: 2fr 3fr; grid-template-areas: "title title" "line line" "side stage"; }
   [data-phase="rest"] .pl-num { max-width: 520px; }
   [data-phase="rest"] .pl-big { font-size: 120px; }
+  [data-phase="rest"] .pl-side { flex-direction: column; gap: 12px; }
+  [data-phase="rest"] .pl-num { flex: 0 1 auto; min-height: 0; }
+  [data-phase="rest"] .pl-more { display: flex; }
   @media (orientation: portrait) {
     .pl-main { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; grid-template-areas: "title" "line" "stage" "side"; padding: 4px 12px 0; }
     .pl-line { font-size: clamp(66px, 9.5vw, ${UI.tall.lineFont}px); }
@@ -67,6 +71,13 @@ const LAYOUT_CSS = `
     [data-phase="rest"] .pl-main { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr 1fr; grid-template-areas: "title" "line" "side" "stage"; }
     [data-phase="rest"] .pl-num { height: 100%; max-height: 198px; width: auto; max-width: 100%; }
     [data-phase="rest"] .pl-big { font-size: 96px; }
+  }
+  /* 휴대폰 세로: 칸이 낮아서 고리와 '좀 더 쉬기'를 나란히 */
+  @media (orientation: portrait) and (max-width: 600px) {
+    [data-phase="rest"] .pl-side { flex-direction: row; gap: 8px; }
+    [data-phase="rest"] .pl-num { flex: 1 1 0; min-width: 0; height: auto; }
+    [data-phase="rest"] .pl-big { font-size: 52px; }
+    [data-phase="rest"] .pl-more { flex: none; padding: 0 14px; font-size: 18px; }
   }
   /* 휴대폰 가로(낮은 가로 화면): 한 줄은 위에 전체 폭, 동작 이름은 숫자 위로 */
   @media (orientation: landscape) and (max-height: 520px) {
@@ -90,6 +101,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
   let timer = null, steps = [], ticker = null, session = null, figure = null;
   let lastShownSec = null, lastStep = null, phase = null, videoUrl = null, bannerUntil = 0;
   let clipToken = 0, clipOn = false, clipTrim = {}; // clipOn = 캐릭터 대신 편집 영상을 보는 중
+  let held = false; // '좀 더 쉬기'로 쉬는 시간을 멈춰 둠 (멈춤 화면은 안 띄운다)
   let slow = false, reps = 0, figKey = '', stripKey = '', veilAt = 0;
   const now = () => performance.now() * speed;
 
@@ -125,6 +137,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
           </svg>
           <div data-ref="big" class="pl-big absolute inset-0 flex items-center justify-center nums leading-none"></div>
         </div>
+        <button data-action="more" class="pl-more shrink-0 h-16 portrait:h-14 short:h-11 px-7 short:px-4 rounded-2xl bg-surface2 text-2xl portrait:text-xl short:text-base font-bold items-center gap-2 whitespace-nowrap"></button>
       </section>
     </div>
     <div class="shrink-0 px-6 pt-4 pb-6 portrait:px-3 portrait:pt-3 portrait:pb-3 short:px-2 short:pt-2 short:pb-2">
@@ -245,7 +258,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
   // 인형을 지금 단계에 맞는 속도로. 같은 동작·같은 속도면 다시 시작하지 않는다.
   function playFigure(force = false) {
     const st = timer?.state();
-    if (!st || st.done || st.paused || !figure || clipOn) return;
+    if (!st || st.done || (st.paused && !held) || !figure || clipOn) return;
     const s = st.step;
     const ex = byId(s.exerciseId);
     const factor = motionFactor({ kind: s.kind, slow });
@@ -313,10 +326,23 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     $('nextT').textContent = PHASE[p].next;
   }
 
+  function setHeld(on) {
+    held = on;
+    btn('more').innerHTML = on ? `${icon('play')}다 쉬었어요` : `${icon('pause')}좀 더 쉬기`;
+    if (phase === 'rest') $('phase').textContent = on ? '더 쉬는 중' : PHASE.rest.label;
+  }
+
+  function toggleRest() {
+    if (held) { timer.resume({ atLeastSec: READY_SEC }); setHeld(false); return; }
+    if (timer.state().step?.kind !== 'rest') return;
+    timer.pause();
+    setHeld(true);
+  }
+
   function renderStep(st) {
     const s = st.step;
     const ex = byId(s.exerciseId);
-    const p = phaseOf(s, st.remainingSec);
+    const p = phaseOf(s);
     // 화면이 크게 바뀔 때는 어두워진 사이에 바꾼다. 시간과 소리는 그대로 간다
     if (lastStep && (lastStep.itemIndex !== s.itemIndex || (p === 'rest') !== (phase === 'rest'))) {
       if (!veilAt) { veilAt = performance.now(); $('veil').style.opacity = '1'; }
@@ -388,7 +414,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     handle(timer.tick());
     if (!timer) return;
     const st = timer.state();
-    if (!st.done) { renderStep(st); runClip(st.paused); }
+    if (!st.done) { renderStep(st); runClip(st.paused && !held); }
   }
 
   function buildSession(plan) {
@@ -438,6 +464,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     audio.setQuiet(!!plan.quiet); // 아파트 야간: 소리 0.6배
     timer = createTimer(steps, { now, secPerRep: id => byId(id)?.secPerRep ?? 3 });
     $('paused').classList.add('hidden');
+    setHeld(false);
     handle(timer.start());
     renderStep(timer.state());
     ticker = setInterval(loop, TICK_MS);
@@ -455,15 +482,17 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     if (!evs.length) return;
     steps = timer.steps();
     figKey = ''; // 같은 번호 자리에 끼워서, 세던 숫자를 이어받지 않게
+    setHeld(false);
     if (wasPaused) { music?.resume(); $('paused').classList.add('hidden'); }
     audio.play('tap');
     banner(`${byId(timer.state().step.exerciseId).name} 1세트 더 하고 돌아와요`);
     handle(evs);
   }
 
-  // 다음 단추와 말("다음")이 같이 쓴다. 멈춤 중에는 타이머가 무시
+  // 다음 단추와 말("다음")이 같이 쓴다. 멈춤 화면에서는 타이머가 무시, '좀 더 쉬기' 중이면 바로 시작
   function goNext() {
     if (!timer) return;
+    if (held) { timer.resume(); setHeld(false); }
     const evs = timer.next();
     if (!evs.length) return;
     audio.play('tap');
@@ -478,7 +507,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     const act = b.dataset.action;
     if (act === 'next') goNext();
   });
-  const pause = () => { timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); };
+  const pause = () => { setHeld(false); timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); };
   const resume = () => { timer.resume(); music?.resume(); $('paused').classList.add('hidden'); playFigure(true); };
   // 뒤로: 멈추고 묻는다. 묻는 화면에서 또 누르면 계속
   const back = () => { if (!timer) return; if ($('paused').classList.contains('hidden')) pause(); else resume(); };
@@ -491,6 +520,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     if (act === 'quit') back();
     if (act === 'stop') finish('partial');
     if (act === 'slow') { slow = !slow; setSlowBtn(); setRate($('clip').querySelector('video')); playFigure(); }
+    if (act === 'more') toggleRest();
     if (act === 'video') toggleClip();
     if (act === 'again') oneMore(+b.dataset.item);
   });

@@ -134,7 +134,16 @@ export function createTimer(plan, { now = () => performance.now(), secPerRep = (
   }
 
   function pause() { if (!paused) { advanceClock(); paused = true; } }
-  function resume() { if (paused) { lastNow = now(); paused = false; } }
+  // atLeastSec: 얼마 안 남기고 멈췄으면 그만큼은 다시 세고 넘어간다
+  function resume({ atLeastSec = 0 } = {}) {
+    if (!paused) return;
+    lastNow = now();
+    paused = false;
+    if (remainingOf() < Math.min(atLeastSec, step().durationSec ?? 0)) {
+      stepStartActive = active - Math.max(0, step().durationSec - atLeastSec) * 1000;
+      lastRemaining = remainingOf();
+    }
+  }
 
   function state() {
     const s = step();

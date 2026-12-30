@@ -21,9 +21,7 @@ export function repDisplay({ count, target }) {
   return { text: `${n} / ${target}`, done: n >= target };
 }
 
-// 운동 화면의 세 모습: 운동 / 쉬어요 / 곧 시작해요(쉬기 마지막 5초, 첫 준비, 반대쪽 바꾸기)
-export const READY_SEC = 5;
-export function phaseOf({ kind }, remainingSec) {
-  if (kind === 'work') return 'work';
-  return kind === 'rest' && remainingSec > READY_SEC ? 'rest' : 'soon';
-}
+// 운동 화면의 세 모습: 운동 / 쉬어요 / 곧 시작해요(첫 준비, 반대쪽 바꾸기). 쉬기는 끝까지 한 모습 — 마지막에 바뀌면 준비가 또 있는 것처럼 보인다
+export const phaseOf = ({ kind }) => (kind === 'work' || kind === 'rest' ? kind : 'soon');
+
+export const READY_SEC = 5; // '좀 더 쉬기'를 끝내면 적어도 이만큼 세고 시작
