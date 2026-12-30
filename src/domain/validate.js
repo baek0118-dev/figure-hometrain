@@ -1,7 +1,7 @@
 // 운동 마스터 검증 — 설계 §2.1. 오류 문자열 배열을 돌려준다(빈 배열 = 통과).
 
 export const CATEGORIES = ['jump', 'spin', 'balance', 'flex'];
-const ALL_CATEGORIES = [...CATEGORIES, 'warmup', 'cooldown'];
+const ALL_CATEGORIES = [...CATEGORIES, 'warmup', 'cooldown', 'car'];
 // 1급 싱글 과제만. loop·flip·lutz 는 1급 범위 밖이라 일부러 없음.
 export const ELEMENTS = ['waltz', 'salchow', 'toeloop', 'upright', 'threeturn', 'spiral', 'split'];
 const MODES = ['timed', 'reps', 'hold'];
@@ -16,7 +16,7 @@ function levelVolume(ex, l) {
 }
 
 function validateLevels(ex, errs) {
-  const fixed = ex.category === 'warmup' || ex.category === 'cooldown';
+  const fixed = !CATEGORIES.includes(ex.category);
   const want = fixed ? 1 : 5;
   if (!Array.isArray(ex.levels) || ex.levels.length !== want) {
     errs.push(`${ex.id}: levels 는 ${want}개여야 함`);

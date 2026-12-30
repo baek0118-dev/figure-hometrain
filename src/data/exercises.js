@@ -28,6 +28,14 @@ const WARMUPS = [
     checkpoints: ['벽이나 의자 잡기', '다리를 앞뒤로 크게', '상체는 흔들리지 않게'], levels: [L(1, 30, 0)] }),
   ex({ id: 'W06', name: '사이드 스텝', category: 'warmup', mode: 'timed', poseId: 'sideStep',
     checkpoints: ['무릎 살짝 굽히고', '옆으로 두 걸음씩', '발이 부딪히지 않게'], levels: [L(1, 60, 0)] }),
+  ex({ id: 'W07', name: '레그 스윙 옆으로', category: 'warmup', mode: 'timed', perSide: true, poseId: 'legSwingSide',
+    checkpoints: ['벽이나 의자 잡기', '다리를 옆으로 크게', '몸통은 가만히'], levels: [L(1, 30, 0)] }),
+  ex({ id: 'W08', name: '런지하며 팔 뻗기', category: 'warmup', mode: 'timed', perSide: true, poseId: 'lungeReach',
+    checkpoints: ['한 발 크게 앞으로', '앞무릎은 발끝 쪽으로', '뒷무릎은 쿵 찧지 않기'], caution: '뒷무릎을 바닥에 쿵 찧지 않아요', levels: [L(1, 40, 0)] }),
+  ex({ id: 'W09', name: '몸통 돌리기', category: 'warmup', mode: 'timed', poseId: 'trunkTwist',
+    checkpoints: ['두 손은 가슴 앞에', '무릎은 살짝 굽히고', '좌우로 부드럽게'], levels: [L(1, 40, 0)] }),
+  ex({ id: 'W10', name: '앉았다 까치발 서기', category: 'warmup', mode: 'timed', poseId: 'squatRise',
+    checkpoints: ['엉덩이를 뒤로 앉기', '일어나며 까치발', '내려올 때 천천히'], levels: [L(1, 40, 0)] }),
 ];
 
 const COOLDOWNS_HOME = [
@@ -64,6 +72,22 @@ const COOLDOWNS_STANDING = [
     checkpoints: ['천천히 걸으면서', '코로 들이쉬고 입으로', '오늘도 잘했어!'], levels: [L(1, 60, 0)] }),
 ];
 
+// 링크장 훈련 뒤 차 뒷좌석에서. 달리는 중일 수 있어 안전벨트를 맨 채 등을 붙이고 할 수 있는 것만
+const CAR_CAUTION = '안전벨트는 맨 채로, 아프면 바로 멈추기';
+const CAR = [
+  ex({ id: 'K01', name: '발목 까딱까딱', category: 'car', mode: 'timed', poseId: 'carAnkle',
+    checkpoints: ['안전벨트 맨 채 등 붙이기', '발끝을 천천히 올리기', '내리고 뒤꿈치 올리기'], caution: CAR_CAUTION, levels: [L(3, 40, 15)] }),
+  ex({ id: 'K02', name: '허벅지 쓸어 주기', category: 'car', mode: 'timed', poseId: 'carThigh',
+    checkpoints: ['안전벨트는 맨 채로', '손바닥으로 무릎 쪽 쓸기', '아프지 않게 부드럽게'], caution: CAR_CAUTION, levels: [L(3, 40, 15)] }),
+  ex({ id: 'K03', name: '어깨 으쓱했다 툭', category: 'car', mode: 'timed', poseId: 'carShrug',
+    checkpoints: ['안전벨트는 맨 채로', '어깨를 귀 쪽으로 으쓱', '숨 내쉬며 툭 내리기'], caution: CAR_CAUTION, levels: [L(3, 40, 15)] }),
+  ex({ id: 'K04', name: '두 손 모아 앞으로 밀기', category: 'car', mode: 'hold', poseId: 'carReach',
+    checkpoints: ['안전벨트는 맨 채로', '두 손 모아 앞으로 길게', '등 위쪽이 넓어지게'], caution: CAR_CAUTION, levels: [L(4, 25, 15)] }),
+  ex({ id: 'K05', name: '고개 옆으로 기울이기', category: 'car', mode: 'hold', perSide: true, poseId: 'carNeck',
+    checkpoints: ['안전벨트는 맨 채로', '귀를 어깨 쪽으로', '손으로 당기지 않기'], caution: CAR_CAUTION, levels: [L(2, 25, 10)] }),
+  ex({ id: 'K06', name: '배로 천천히 숨쉬기', category: 'car', mode: 'timed', poseId: 'carBreathe',
+    checkpoints: ['안전벨트는 맨 채로', '코로 4초 들이쉬기', '입으로 6초 내쉬기'], caution: CAR_CAUTION, levels: [L(3, 60, 5)] }),
+];
 const JUMP = [
   ex({ id: 'J01', name: '스쿼트 점프', category: 'jump', elements: JUMPS, mode: 'reps', impact: true, contactsPerRep: 1, quiet: false,
     places: ALL, poseId: 'squatJump', secPerRep: 3,
@@ -232,7 +256,7 @@ const FLEX = [
     levels: [L(2, 20, 15), L(2, 25, 15), L(3, 25, 15), L(3, 30, 15), L(4, 30, 15)] }),
 ];
 
-export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
+export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...CAR, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
 
 const INDEX = new Map(EXERCISES.map(e => [e.id, e]));
 export const byId = id => INDEX.get(id);

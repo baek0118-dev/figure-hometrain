@@ -38,7 +38,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
   let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
   let planDirty = false; // 메뉴에 영향 주는 설정(키 크는 시기)을 바꿨을 때만 돌아가며 새로 짬 — 엄마가 고친 메뉴 지키기
   const BY_KO = { ai: 'AI', rule: '자동', parent: '직접' };
-  const VIDEO_CATS = ['warmup', ...CATEGORIES, 'cooldown'];
+  const VIDEO_CATS = ['warmup', ...CATEGORIES, 'cooldown', 'car'];
   const ex4video = EXERCISES.filter(e => VIDEO_CATS.includes(e.category));
 
   // 선물 정하기(관리자만) — 계획 2026-12-27-coupons-plan 4

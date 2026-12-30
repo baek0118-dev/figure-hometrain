@@ -29,6 +29,13 @@ const MOVES = {
   standQuad: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -132, elev: 7, tall: 1.05, mid: 0.8, side: 'R', bar: { x: 0.289, y: 0.746 } },
   wideFold: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 48, elev: 8, tall: 0.95, mid: 0.45 },
   benchHam: { from: 0, to: 6, hold: [0, 6], rest: 0, view: 62, elev: 8, tall: 1.05, mid: 0.75, side: 'R', ahead: 0.2, bench: { x: -0.05, y: 0.35, z: 0.56 } },
+  // 차 안(뒷좌석, 안전벨트를 맨 채): 움직임 자료는 tools/make-motion.mjs 가 만듦
+  carAnkle: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 52, elev: 8, tall: 0.86, mid: 0.42, seat: true },
+  carThigh: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 40, elev: 16, tall: 0.86, mid: 0.46, seat: true },
+  carShrug: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 18, elev: 8, tall: 0.86, mid: 0.5, seat: true },
+  carReach: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 45, elev: 12, tall: 0.86, mid: 0.48, seat: true },
+  carNeck: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 12, elev: 6, tall: 0.86, mid: 0.5, side: 'R', seat: true },
+  carBreathe: { from: 0, to: 10, hold: [0, 10], rest: 0, view: 28, elev: 8, tall: 0.86, mid: 0.48, seat: true },
   shoulderStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 18, elev: 6, tall: 1.02, mid: 0.8, side: 'R' },
   sideBend: { from: 0, to: 8, hold: [2, 8], rest: 0, view: 8, elev: 6, tall: 1.16, mid: 0.88, side: 'R' },
   hollow: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 68, elev: 8, tall: 0.96, mid: 0.24 },
@@ -58,6 +65,9 @@ const MOVES = {
   trampSpin: { from: 0, to: 6, rest: 0.2, view: 30, elev: 12, tall: 1.46, mid: 0.6, tramp: true },
   spinpadSpin: { from: 0, to: 6, rest: 0.2, view: 35, elev: 10, tall: 1.06, mid: 0.8, pad: true },
   spinpadStop: { from: 0, to: 8, rest: 0.2, view: 35, elev: 10, tall: 1.06, mid: 0.8, pad: true },
+  legSwingSide: { from: 0, to: 2, hold: [0, 2], rest: 0, view: 14, elev: 6, tall: 1.12, mid: 0.8, side: 'R', bar: { x: 0.289, y: 0.746 } },
+  lungeReach: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 62, elev: 6, tall: 1.22, mid: 0.84, ahead: 0.2, side: 'R' },
+  trunkTwist: { from: 0, to: 3, hold: [0, 3], rest: 0, view: 10, elev: 7, tall: 1.12, mid: 0.8 },
   sideStep: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 12, elev: 6, tall: 1.12, mid: 0.8 },
   walkBreathe: { from: 0, to: 4.8, hold: [0, 4.8], rest: 0, view: -52, elev: 6, tall: 1.05, mid: 0.8, walk: 0.412 },
 };

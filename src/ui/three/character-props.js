@@ -1,9 +1,34 @@
-// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 걸을 때 흘러가는 바닥.
-// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·walk 를 보고 놓는다. 길이는 m.
+// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 걸을 때 흘러가는 바닥.
+// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·walk 를 보고 놓는다. 길이는 m.
 import * as THREE from 'three';
 import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
 
 const FLOOR_SIZE = 32; // 마루 원판 지름
+const LEAN = 9 * Math.PI / 180; // 등받이 기울기
+
+// 모서리가 둥근 상자
+function cushion(w, h, d, r = 0.035) {
+  const s = new THREE.Shape(), x = w / 2 - 2 * r, y = h / 2 - 2 * r;
+  s.absarc(x, y, r, 0, Math.PI / 2); s.absarc(-x, y, r, Math.PI / 2, Math.PI); s.absarc(-x, -y, r, Math.PI, 1.5 * Math.PI); s.absarc(x, -y, r, 1.5 * Math.PI, 2 * Math.PI);
+  return new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelSize: r, bevelThickness: r, bevelSegments: 6, curveSegments: 8 }).translate(0, 0, r - d / 2);
+}
+
+// 안전벨트가 지나는 자리 [x, y, z, 바깥 방향] (뼈 기준): 왼쪽 어깨 뒤 → 가슴 → 오른쪽 골반, 그리고 골반 앞 가로띠
+const SASH = [[0.075, 0.15, -0.17, 0, 1, 0.3], [0.068, 0.122, -0.01, 0.1, 1, 0.2], [0.055, 0.074, 0.062, 0, 0.6, 1], [0.015, -0.02, 0.074, 0, 0, 1]];
+const SASH_LOW = [[-0.05, 0.11, 0.075, -0.3, 0.1, 1], [-0.105, 0.035, 0.03, -1, 0.3, 0.6], [-0.125, -0.03, -0.03, -1, 0.2, 0.2]];
+const LAP = [[0.13, -0.03, -0.03, 1, 0.2, 0.2], [0.112, 0.03, 0.045, 1, 0.6, 0.6], [0.05, 0.055, 0.1, 0.2, 0.8, 1], [-0.05, 0.055, 0.1, -0.2, 0.8, 1], [-0.112, 0.03, 0.045, -1, 0.6, 0.6], [-0.13, -0.03, -0.03, -1, 0.2, 0.2]];
+
+// 몸을 감는 납작한 띠: pts = [자리, 바깥 방향] 목록
+function ribbon(pts, width) {
+  const N = 40, pos = [], idx = [], line = new THREE.CatmullRomCurve3(pts.map(p => p[0])), out = new THREE.CatmullRomCurve3(pts.map(p => p[1]));
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, p = line.getPoint(t), w = line.getTangent(t).cross(out.getPoint(t)).setLength(width / 2);
+    pos.push(...p.clone().add(w).toArray(), ...p.sub(w).toArray());
+    if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i, 2 * i - 1, 2 * i + 1);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 
 // 주먹에 쥔 손잡이: 손가락 뿌리 안쪽(손바닥 쪽)에 놓고 엄지 쪽으로 세움. 돌려주는 값 = 줄이 나오는 끝
 // 손의 처음 방향(character.js 의 몸 뼈대에서 잰 값, 오른손은 x 만 반대)
@@ -51,6 +76,13 @@ export function createProps(scene, floor) {
       line.name = 'line'; line.frustumCulled = false; g.add(line, grip(), grip());
       return g;
     },
+    seat() { // 자리는 tools/make-motion.mjs 의 골반 높이·등받이 각도에 맞춤
+      const g = new THREE.Group(), cloth = mat(0x8d95a8, 0.85), pad = (w, h, d, y, z, tilt = 0) => { const m = mesh(cushion(w, h, d), cloth); m.position.set(0, y, z); m.rotation.x = tilt; g.add(m); };
+      pad(0.62, 0.15, 0.4, 0.256, 0.065); pad(0.62, 0.66, 0.12, 0.62, -0.165, -LEAN); pad(0.27, 0.19, 0.09, 1.04, -0.225, -LEAN); pad(0.58, 0.18, 0.3, 0.09, 0);
+      const strap = mat(0x2f3548, 0.7, { side: THREE.DoubleSide }), belt = () => { const m = mesh(new THREE.BufferGeometry(), strap); m.frustumCulled = false; return m; };
+      g.userData.belts = [belt(), belt()]; g.add(...g.userData.belts);
+      return g;
+    },
   };
   const made = {};
   let cur = {};
@@ -83,6 +115,11 @@ export function createProps(scene, floor) {
       const p = made.tramp.getObjectByName('bed').geometry.attributes.position;
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), edge = Math.min(1, (0.92 - Math.hypot(x, z)) / 0.12); p.setY(i, -bedDip(depth, Math.hypot(x - cx, z - cz), 0.92) * Math.max(0, edge) - 0.004); }
       p.needsUpdate = true; made.tramp.getObjectByName('bed').geometry.computeVertexNormals();
+    }
+    if (cur.seat) { // 어깨띠는 가슴을, 허리띠는 골반을 따라감
+      const on = (bone, list) => list.map(([x, y, z, nx, ny, nz]) => { const b = root.getObjectByName(bone); return [b.localToWorld(new THREE.Vector3(x, y, z)), new THREE.Vector3(nx, ny, nz).transformDirection(b.matrixWorld)]; });
+      const belts = [[...on('chest', SASH), ...on('pel', SASH_LOW)], on('pel', LAP)];
+      made.seat.userData.belts.forEach((m, i) => { m.geometry.dispose(); m.geometry = ribbon(belts[i], 0.034); });
     }
     if (cur.rope) {
       const [line, a, b] = made.rope.children, r = hold(root, 'R', a), l = hold(root, 'L', b);

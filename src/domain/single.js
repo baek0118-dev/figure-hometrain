@@ -6,7 +6,7 @@ import { buildRulePlan, candidatesFor, makeItem, summarize } from './planner.js'
 import { addItem } from './cart.js';
 import { daysBetween } from './dates.js';
 
-// id 는 동작의 category 와 같다. car 는 동작이 하나도 없는 동안 화면에 안 나온다
+// id 는 동작의 category 와 같다
 export const GROUPS = [
   { id: 'warmup', name: '훈련 전 몸풀기' },
   { id: 'jump', name: '점프' },

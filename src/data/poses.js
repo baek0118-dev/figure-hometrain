@@ -5,6 +5,8 @@
 const S = { view: 'side', torso: 0, head: 0, armR: [8, 12], armL: [-8, -4], legR: [0, 0, 90], legL: [0, 0, 90] };
 const P = o => ({ ...S, ...o });
 const F = o => ({ ...S, view: 'front', armR: [18, 10], armL: [-18, -10], legR: [6, 6, 90], legL: [-6, -6, -90], ...o });
+const CAR = o => P({ torso: -9, armR: [22, 55], armL: [18, 52], legR: [85, 0, 90], legL: [85, 0, 90], anchor: 'center', ...o }); // 차 뒷좌석에 앉은 옆모습
+const CAR_FRONT = { armR: [22, -12], armL: [-22, 12], legR: [50, 0, 90], legL: [-50, 0, -90], anchor: 'center' }; // 앉은 앞모습
 const A = (frames, ms = 700, extra = {}) => ({ frames, ms, ...extra });
 
 // 자주 쓰는 다리·팔
@@ -40,6 +42,19 @@ export const POSES = {
     F({ legR: [22, 22, 90], legL: [-22, -22, -90] }),
     F({ legR: [5, 5, 90], legL: [-5, -5, -90] }),
   ], 500),
+
+  legSwingSide: A([
+    F({ legR: [-18, -18, 20], legL: [0, 0, -90], armR: [70, 75], armL: [-45, -20], anchor: 'ankleL' }),
+    F({ legR: [45, 45, 70], legL: [0, 0, -90], armR: [70, 75], armL: [-45, -20], anchor: 'ankleL' }),
+  ], 700),
+  lungeReach: A([
+    P({ armR: [8, 12], armL: [4, 8] }),
+    P({ legR: [80, 0, 90], legL: [-10, -80, 20], armR: [172, 176], armL: [168, 172] }),
+  ], 1000),
+  trunkTwist: A([
+    F({ armR: [80, -70], armL: [-40, 80], legR: [10, 10, 90], legL: [-10, -10, -90] }),
+    F({ armR: [40, -80], armL: [-80, 70], legR: [10, 10, 90], legL: [-10, -10, -90] }),
+  ], 800),
 
   // ── 쿨다운 ──
   catCow: A([
@@ -207,6 +222,13 @@ export const POSES = {
     P({ torso: 0, legR: [75, -5, 90], legL: [-45, -90, -90], armR: [40, 70], armL: [35, 65], anchor: 'center' }),
     P({ torso: -8, head: -5, legR: [80, -5, 90], legL: [-50, -90, -90], armR: [170, 175], armL: [165, 170], anchor: 'center' }),
   ], 1600),
+  // 차 안: 뒷좌석에 기대앉아 (옆모습, 고개 기울이기만 앞모습)
+  carAnkle: A([-28, 0, 24, 0].map(d => CAR({ legR: [82, 0, 90 - d], legL: [82, 0, 90 - d] })), 700, { props: ['seat'] }),
+  carThigh: A([CAR({ armR: [20, 50] }), CAR({ torso: -4, armR: [40, 62], armL: [36, 60] })], 1600, { props: ['seat'] }),
+  carShrug: A([F({ ...CAR_FRONT, armR: [18, -8], armL: [-18, 8] }), F({ ...CAR_FRONT, armR: [32, -24], armL: [-32, 24] })], 1300, { props: ['seat'] }),
+  carReach: A([CAR({ torso: 0, head: 8, armR: [80, 92], armL: [78, 90] })], 1600, { props: ['seat'] }),
+  carNeck: A([F({ ...CAR_FRONT, head: 26 }), F({ ...CAR_FRONT, head: 29 })], 2000, { props: ['seat'] }),
+  carBreathe: A([CAR({ armR: [-12, 82], armL: [-14, 80] }), CAR({ torso: -11, armR: [-14, 80], armL: [-16, 78] })], 4500, { props: ['seat'] }),
 };
 
 export const framesOf = p => (p.frames ? p.frames : [p]);

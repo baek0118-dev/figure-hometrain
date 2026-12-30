@@ -23,6 +23,10 @@ function propsSvg(props, j) {
       out.push(`<ellipse cx="${j.ankleR[0] + 6}" cy="${FLOOR + 3}" rx="24" ry="5" class="sm-prop-fill"/>`);
     } else if (pr === 'tramp') {
       out.push(`<rect x="40" y="${FLOOR + 1}" width="160" height="7" rx="3" class="sm-prop-fill"/>`);
+    } else if (pr === 'seat') {
+      const [x, y] = j.hip, top = j.head[1] - 18, front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0; // 앞에서 보면 두 무릎이 양쪽으로 갈림
+      out.push(front ? `<rect x="${x - 40}" y="${top}" width="80" height="${y + 24 - top}" rx="12" class="sm-prop-fill"/>`
+        : `<path d="M ${x - 12} ${y + 10} L ${x - 26} ${top} h -14 L ${x - 28} ${y + 26} H ${x + 34} V ${y + 10} Z" stroke-linejoin="round" class="sm-prop-fill"/>`);
     } else if (pr === 'spin') {
       const cx = j.hip[0], cy = (j.hip[1] + j.neck[1]) / 2;
       out.push(`<path d="M ${cx - 34} ${cy} A 34 12 0 1 0 ${cx + 30} ${cy - 6}" class="sm-spin"/><path d="M ${cx + 30} ${cy - 6} l -9 -3 l 3 9 z" class="sm-spin-head"/>`);
