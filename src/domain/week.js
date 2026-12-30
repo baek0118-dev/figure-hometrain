@@ -1,5 +1,5 @@
 // 다음 주 계획(장소)과 일요일 점검 — docs/plans/2026-12-27-week-plan-plan.md
-// 점검 글(아픈 곳·잘된 것·안 된 것·행사)은 이 기기와 백업에만 둔다. AI 요청(ai/flow.js)에는 안 넣는다.
+// 점검 글(아픈 곳·잘된 것·안 된 것·행사)은 가족 서버와 백업에 둔다(repo.js review-월요일). AI 요청(ai/flow.js)에는 안 넣는다.
 import { addDays } from './dates.js';
 import { dayPlan, NO_IMPACT_DATES } from './schedule.js';
 import { templateFor } from './planner.js';

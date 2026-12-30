@@ -36,6 +36,7 @@ import { createMediaStore } from './storage/media.js';
 import { FIREBASE, RELAY } from './sync/config.js';
 import { createCloud } from './sync/cloud.js';
 import { createSync } from './sync/sync.js';
+import { createOpinionPost } from './sync/opinions.js';
 import { createAiClient } from './ai/client.js';
 import { createCoachFlow } from './ai/flow.js';
 
@@ -82,7 +83,9 @@ const planKey = () => {
   return planKeyOf(repo.settings(), repo.sessions()) + JSON.stringify(r ? [r.name, r.items] : null);
 };
 let plannedFor = null; // 지금 메뉴를 짤 때의 값 (rebuildPlan)
-const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed }) => {
+const postOpinions = createOpinionPost({ repo, cloud, relay: RELAY });
+const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed, state }) => {
+  if (state === 'ok' && RELAY) postOpinions();
   const st = store.get();
   store.set({ syncTick: (st.syncTick ?? 0) + 1, ...(changed ? { recordsTick: (st.recordsTick ?? 0) + 1 } : {}) });
   if (isAdmin() && st.screen === 'start') store.set({ screen: 'family' });

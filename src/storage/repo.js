@@ -6,7 +6,7 @@ import { SCHEMA_VERSION } from './local.js';
 import { emptyProgress, applyEvaluation, recordRemovals } from '../domain/adapt.js';
 import { rebuildStats } from '../domain/xp.js';
 import { ICE_WEEK, iceWeeks, typedIce } from '../domain/load.js';
-import { mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
+import { keepOld, mergeRecords, sessionAt, stableJson } from '../domain/merge.js';
 import { AREAS } from '../domain/weather.js';
 import { REQUEST_KINDS, REQUEST_MAX } from '../domain/requests.js';
 import { RECIPE_MAX, RECIPE_NAME_MAX } from '../domain/recipes.js';
@@ -41,7 +41,8 @@ const optional = (x, ok) => x == null || ok(x);
 const validSession = s => isObj(s) && typeof s.id === 'string' && isDate(s.date)
   && ['results', 'planned'].every(k => optional(s[k], v => Array.isArray(v) && v.every(isObj)));
 const validDay = ([key, d]) => isDate(key) && isObj(d) && d.date === key && optional(d.note, v => typeof v === 'string')
-  && optional(d.memo, v => typeof v === 'string') && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && ['updatedAt', 'noteAt', 'iceAt', 'memoAt'].every(k => optional(d[k], Number.isFinite));
+  && optional(d.memo, v => typeof v === 'string') && optional(d.iceMin, v => Number.isFinite(v) && v >= 0) && ['updatedAt', 'noteAt', 'iceAt', 'memoAt'].every(k => optional(d[k], Number.isFinite))
+  && optional(d.old, v => Array.isArray(v) && v.every(o => isObj(o) && ['note', 'memo'].includes(o.k) && typeof o.v === 'string' && Number.isFinite(o.t)));
 
 // 가족이 함께 쓰는 설정(서버로 맞춤)과 값 검사. 나머지 설정(소리·화면·장소·영상)은 기기마다 따로.
 const SHARED = {
@@ -52,9 +53,10 @@ const SHARED = {
   parentNote: v => typeof v === 'string' && v.length <= 200,
   area: v => AREAS.some(a => a.key === v),
   gymJump: v => typeof v === 'boolean',
-  // weeks(일요일 점검)는 안 넣음: 아픈 곳·점검 글은 이 기기와 백업에만 둔다(review.js 안내 문구)
+  // weeks(다음 주 계획)는 안 넣음. 점검 글만 주마다 한 칸(review-월요일)으로 가족 서버에 오래 둔다
 };
-const sharedCheck = k => (Object.hasOwn(SHARED, k) ? SHARED[k] : ICE_WEEK.test(k) ? v => Number.isFinite(v) && v >= 0 : null);
+const REVIEW = /^review-\d{4}-\d{2}-\d{2}$/;
+const sharedCheck = k => (Object.hasOwn(SHARED, k) ? SHARED[k] : ICE_WEEK.test(k) ? v => Number.isFinite(v) && v >= 0 : REVIEW.test(k) ? isObj : null);
 const sharedKeys = (...objs) => [...new Set(objs.flatMap(Object.keys))].filter(sharedCheck);
 const validShared = ([k, c]) => !!sharedCheck(k) && isObj(c) && Number.isFinite(c.t) && optional(c.v, sharedCheck(k));
 
@@ -72,10 +74,11 @@ const COUPONS = {
   recipes: d => couponDoc(d) && typeof d.name === 'string' && !!d.name.trim() && [...d.name].length <= RECIPE_NAME_MAX
     && Array.isArray(d.items) && d.items.length > 0 && d.items.length <= RECIPE_MAX && d.items.every(isId) && new Set(d.items).size === d.items.length
     && Number.isFinite(d.createdAt) && optional(d.off, v => typeof v === 'boolean'),
-  // 의견 상자(만들고 싶은 기능·불편한 점) — 서버 문서 q_<id>. 깃허브(공개)에는 안 감
+  // 의견 상자(만들고 싶은 기능·불편한 점) — 서버 문서 q_<id>. 공개 저장소엔 안 가고, 중계가 비공개 저장소 Issue 로만 올림
   opinions: d => couponDoc(d) && d.kind in REQUEST_KINDS && typeof d.text === 'string' && !!d.text.trim() && d.text.length <= REQUEST_MAX
     && Number.isFinite(d.at) && OPINION_STATUS.includes(d.status) && ['kid', 'admin'].includes(d.by),
 };
+const dayTexts = d => [{ k: 'note', v: d.note }, { k: 'memo', v: d.memo }, ...(d.old ?? [])].filter(o => o.v).map(o => `${o.k}:${o.v}`);
 const validEntry = kind => ([id, d]) => COUPONS[kind](d) && d.id === id;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
@@ -142,6 +145,10 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
       if (next[k] !== old?.[k]) next[at] = stamp(was); else if (was != null) next[at] = was;
     }
     if (guess && old?.iceMin == null) next.iceAt = 1;
+    // 고치거나 비운 글은 앞 글로 남긴다 (나중에 운동 일지로 모아 보려고 — 설계 2026-12-30)
+    const before = [['note', 'noteAt'], ['memo', 'memoAt']].map(([k, at]) => ({ k, v: old?.[k], t: old?.[at] ?? old?.updatedAt ?? 0 }));
+    const { old: kept } = keepOld([...(old?.old ?? []), ...before], next);
+    if (kept) next.old = kept; else delete next.old;
     return store.set('days', { ...days(), [date]: next }, { backup: true });
   }
   // pick: 아이가 고른 도장 그림(0~3). 없으면 그림은 그대로 둔다
@@ -173,6 +180,13 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     const at = { ...store.get('settingsAt', {}) }, other = store.get('settingsOther', {});
     for (const k of sharedKeys(old, next)) if (stableJson(old[k] ?? null) !== stableJson(next[k] ?? null)) at[k] = stamp(at[k], other[k]?.t);
     return putSettings(next, at);
+  }
+
+  // 주 계획에만 있던 점검 글(옛 판·옛 백업)을 점검 칸에 채운다. 시각이 없어서 다른 기기에서 고친 글에는 진다
+  function fillReviews() {
+    const s = store.get('settings', {});
+    const missing = Object.entries(s.weeks ?? {}).map(([w, x]) => [`review-${w}`, x?.review]).filter(([k, v]) => REVIEW.test(k) && isObj(v) && !(k in s));
+    if (missing.length) putSettings({ ...s, ...Object.fromEntries(missing) }, store.get('settingsAt', {}));
   }
 
   const gifts = () => store.get('gifts', {});
@@ -305,14 +319,20 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     }).length
       + Object.values(days()).filter(d => {
         const b = newDays[d.date];
-        if (!b) return !!(d.note || d.iceMin || d.memo);
+        if (!b) return !!(d.note || d.iceMin || d.memo || d.old?.length);
+        const has = new Set(dayTexts(b));
+        if (dayTexts(d).some(x => !has.has(x))) return true; // 고치기 전 글까지
         return d.updatedAt > (b.updatedAt ?? 0) && (d.note !== b.note || d.iceMin !== b.iceMin || d.memo !== b.memo);
       }).length
-      // 일요일 점검에서 확정한 주: 백업에 없거나, 백업 쪽이 같은 날 이전에 정한 다른 내용이면 사라짐
-      + Object.entries(settings().weeks ?? {}).filter(([k, w]) => {
+      // 일요일 점검에서 확정한 주: 백업에 없거나, 백업 쪽이 같은 날 이전에 정한 다른 내용이면 사라짐. 점검 칸과 같은 주는 한 번만 셈
+      + new Set([...Object.entries(settings().weeks ?? {}).filter(([k, w]) => {
         const b = isObj(obj.settings?.weeks) ? obj.settings.weeks[k] : null;
         return !b || ((w?.confirmedAt ?? '') >= (b.confirmedAt ?? '') && JSON.stringify(w) !== JSON.stringify(b));
-      }).length
+      }).map(([k]) => k), ...Object.entries(settings()).filter(([k, v]) => {
+        if (!REVIEW.test(k) || !v) return false;
+        const b = obj.settings?.[k] ?? obj.settings?.weeks?.[k.slice(7)]?.review;
+        return !b || ((store.get('settingsAt', {})[k] ?? 0) >= (obj.settingsAt?.[k] ?? 0) && stableJson(v) !== stableJson(b));
+      }).map(([k]) => k.slice(7))]).size
       // 쿠폰: 백업에 없거나 지금 것이 더 새것
       + Object.keys(COUPONS).reduce((n, k) => n + Object.values(store.get(k, {})).filter(d => !(d.updatedAt <= obj[k]?.[d.id]?.updatedAt)).length, 0)
       + iceWeeks(settings()).filter(w => typedIce(settings(), w) > (typedIce(obj.settings ?? {}, w) ?? 0)).length;
@@ -332,6 +352,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     // 설정의 고친 시각은 백업에 적힌 대로(없으면 가장 옛것) — 옛 백업이 다른 기기의 새 설정을 이기지 않게
     const settingsIn = Object.fromEntries(Object.entries(obj.settings ?? {}).filter(([k, v]) => !sharedCheck(k) || v == null || sharedCheck(k)(v)));
     putSettings(settingsIn, Object.fromEntries(Object.entries(isObj(obj.settingsAt) ? obj.settingsAt : {}).filter(([k, t]) => k in settingsIn && Number.isFinite(t))));
+    fillReviews();
     store.remove('settingsOther');
     // 서버 기록을 처음부터 다시 받아 합치게 — 아니면 옛 백업이 서버의 새 기록을 덮는다
     imports++;
@@ -340,6 +361,8 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
   }
 
   const rebuild = () => refreshCaches(sessions());
+
+  fillReviews();
 
   const told = f => (...a) => { const r = f(...a); if (r.ok) onWrite(); return r; };
   return {

@@ -14,13 +14,27 @@ function later(a, b, at) {
 }
 
 // 칸마다 따로: 일지 글은 아이가, 빙상 시간은 엄마도 고치므로 서로 덮지 않게
+// 고치기 전 글 { k: 'note'|'memo', v, t }: 같은 글은 하나만(늦은 시각), 빈 글과 지금 글은 뺀다
+export function keepOld(entries, now) {
+  const last = new Map();
+  for (const { k, v, t } of entries) {
+    const id = `${k}:${v}`;
+    if (v && v !== now[k] && !(last.get(id)?.t >= t)) last.set(id, { k, v, t });
+  }
+  const order = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  const old = [...last.values()].sort((x, y) => x.t - y.t || order(x.k, y.k) || order(x.v, y.v));
+  return old.length ? { old } : {};
+}
+
 function mergeDay(a, b) {
+  const cell = (d, value, at) => ({ v: d[value], t: d[at] ?? (d[value] == null ? 0 : d.updatedAt ?? 0) });
   const pick = (value, at) => {
-    const cell = d => ({ v: d[value], t: d[at] ?? (d[value] == null ? 0 : d.updatedAt ?? 0) });
-    const { v, t } = later(cell(a), cell(b), c => c.t);
+    const { v, t } = later(cell(a, value, at), cell(b, value, at), c => c.t);
     return v == null ? {} : { [value]: v, [at]: t };
   };
-  return { date: a.date, ...pick('note', 'noteAt'), ...pick('iceMin', 'iceAt'), ...pick('memo', 'memoAt'), updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0) };
+  const now = { ...pick('note', 'noteAt'), ...pick('iceMin', 'iceAt'), ...pick('memo', 'memoAt') };
+  const texts = [a, b].flatMap(d => [...(d.old ?? []), { k: 'note', ...cell(d, 'note', 'noteAt') }, { k: 'memo', ...cell(d, 'memo', 'memoAt') }]);
+  return { date: a.date, ...now, ...keepOld(texts, now), updatedAt: Math.max(a.updatedAt ?? 0, b.updatedAt ?? 0) };
 }
 
 export function mergeRecords(a, b) {

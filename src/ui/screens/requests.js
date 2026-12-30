@@ -1,5 +1,5 @@
 // 의견 상자 창 — docs/specs/2026-12-27-requests-inbox-design.md. 메뉴·가족 화면 머리의 '의견' 단추로 연다.
-// 적은 글은 이 기기에만 두고, 'Claude에게 보내기'로 공유 창·복사 → 어른이 프로젝트 채팅에 붙여 넣는다(공개 저장소엔 안 감).
+// 가족 연결이 되어 있으면 맞추기 뒤 비공개 저장소 Issue 로 저절로 간다(sync/opinions.js). 안 되면 'Claude에게 보내기'로 공유 창·복사 → 어른이 프로젝트 채팅에 붙여 넣는다(공개 저장소엔 안 감).
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { REQUEST_KINDS, REQUEST_MAX, requestsText, designText, pinPlace, decisionText, readDecisions } from '../../domain/requests.js';
@@ -176,7 +176,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
           ${manual ? `<textarea readonly rows="6" class="w-full p-3 rounded-2xl bg-surface2 text-base" style="-webkit-user-select:text;user-select:text">${esc(manual)}</textarea>` : ''}
           <div class="max-h-[36vh] overflow-y-auto">${list.map(row).join('') || `<div class="text-lg text-muted py-2">아직 적은 ${kind === 'design' ? '디자인 의견' : REQUEST_KINDS[kind]}이 없어요</div>`}</div>
           <button data-action="qsend" ${n ? '' : 'disabled'} class="h-16 short:h-12 rounded-2xl text-xl short:text-lg font-bold bg-accent text-white flex items-center justify-center gap-2 whitespace-nowrap ${n ? '' : 'opacity-40'}">${icon('arrowRight')}Claude에게 보내기 (${n}개)</button>
-          <div class="text-base short:text-sm text-muted">보내기를 누르면 적은 글이 모여요. 부모님이 Claude 채팅에 붙여 넣으면 앱이 고쳐져요.</div>
+          <div class="text-base short:text-sm text-muted">적으면 자동으로 모여요(가족 연결이 되어 있을 때). 안 모인 글은 보내기를 눌러 부모님이 Claude 채팅에 붙여 넣어요.</div>
         </div>
       </div>`;
   }

@@ -1,5 +1,5 @@
 // 일요일 점검 · 다음 주 계획 — docs/plans/2026-12-27-week-plan-plan.md. 일요일 메뉴의 카드에서 연다.
-// 적은 글은 이 기기와 백업 파일에만 둔다(settings.weeks). AI 요청에는 넣지 않는다.
+// 적은 글은 settings.weeks(8주)와 가족 서버로도 가는 점검 칸(review-월요일, 계속)에 둔다. AI 요청에는 넣지 않는다.
 import { esc, PLACE_KO } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { addDays, weekday } from '../../domain/dates.js';
@@ -24,7 +24,7 @@ export function mountReview(el, { repo, today, weather }) {
     const pre = reviewPrefill({ date, sessions: repo.sessions(), settings, days: repo.days() });
     const { [next]: _, ...others } = settings.weeks ?? {};
     const wedDefault = dayPlan(addDays(next, 2), { ...settings, weeks: others })?.kind === 'ice';
-    const r = saved?.review ?? {};
+    const r = settings[`review-${next}`] ?? saved?.review ?? {}; // 다른 기기에서 먼저 쓴 글도 채워, 저장할 때 덮지 않게
     cur = {
       date, next, onClose, pre, verdicts: {}, saved: saved?.days ?? {},
       iceHours: r.iceHours ?? pre.iceHours, groundHours: r.groundHours ?? pre.groundHours,
@@ -104,7 +104,7 @@ export function mountReview(el, { repo, today, weather }) {
             ${seg('rvol', VOLUMES.map(v => [v, VOLUME_KO[v], hasPain() && v !== 'noJump']), chosen())}
             ${hasPain() ? '<div class="text-base text-muted">아픈 곳을 적은 주는 점프를 빼요.</div>'
     : chosen() === 'up' ? '<div class="text-base text-muted">잘하고 있으면 앱이 동작 단계를 하나씩 올려요.</div>' : ''}</div>
-          <div class="text-base short:text-sm text-muted">적은 글은 이 기기와 백업 파일에만 남고 AI에는 보내지 않아요.</div>
+          <div class="text-base short:text-sm text-muted">적은 글은 가족 서버와 백업 파일에 보관해요. AI에는 보내지 않아요.</div>
           ${cur.error ? `<div class="text-lg font-semibold text-[color:var(--prep)]">${esc(cur.error)}</div>` : ''}
           <button data-action="rsave" class="h-16 short:h-12 rounded-2xl text-xl short:text-lg font-bold bg-accent text-white flex items-center justify-center gap-2">${icon('check')}이대로 정하기</button>
         </div>
@@ -123,7 +123,7 @@ export function mountReview(el, { repo, today, weather }) {
     };
     const oldest = addDays(cur.next, -7 * KEEP_WEEKS);
     const weeks = Object.fromEntries(Object.entries({ ...s.weeks, [cur.next]: entry }).filter(([k]) => k >= oldest));
-    if (!repo.saveSettings({ weeks })?.ok) { cur.error = '저장 공간이 부족해서 저장하지 못했어요.'; render(); return; }
+    if (!repo.saveSettings({ weeks, [`review-${cur.next}`]: entry.review })?.ok) { cur.error = '저장 공간이 부족해서 저장하지 못했어요.'; render(); return; }
     close({ saved: true });
   }
 
