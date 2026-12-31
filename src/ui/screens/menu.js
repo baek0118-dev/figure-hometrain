@@ -19,7 +19,7 @@ const ERR_KO = { full: '오늘은 이 정도면 충분해!', duplicate: '이미 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const dateLine = date => { const [, m, d] = date.split('-').map(Number); return `${m}월 ${d}일 ${WD[weekday(date)]}요일`; };
 
-export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, onPick, onStart, onSingle, onEvaluate, home = () => 'menu' }) {
+export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, songs, onPick, onStart, onSingle, onEvaluate, home = () => 'menu' }) {
   let toast = '';
   let toastTimer = null;
   let editSlot = null; // 바꾸기 창이 열린 블록
@@ -70,7 +70,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const tab = (action, name, text, label) => `<button data-action="${action}" class="card w-14 h-16 short:h-12 rounded-l-2xl border border-r-0 border-line flex flex-col items-center justify-center gap-0.5 text-xl" aria-label="${label}">${icon(name)}<span class="text-xs font-bold">${text}</span></button>`;
     const family = home() === 'family';
     return `<nav class="shrink-0 flex flex-col justify-center gap-1.5" aria-label="메뉴">
-      ${family ? tab('family', 'back', '이번 주', '이번 주 보기') : ''}${tab('records', 'medal', '기록', '해낸 기록')}${tab('stats', 'chart', '스탯', '내 스탯')}${tab('study', 'book', '공부', '피겨 공부')}${opinions ? tab('opinions', 'edit', '의견', '의견 상자') : ''}${family ? '' : tab('settings', 'gear', '설정', '설정')}
+      ${family ? tab('family', 'back', '이번 주', '이번 주 보기') : ''}${tab('records', 'medal', '기록', '해낸 기록')}${tab('stats', 'chart', '스탯', '내 스탯')}${tab('study', 'book', '공부', '피겨 공부')}${songs ? tab('music', 'music', '음악', '내 음악') : ''}${opinions ? tab('opinions', 'edit', '의견', '의견 상자') : ''}${family ? '' : tab('settings', 'gear', '설정', '설정')}
     </nav>`;
   }
 
@@ -522,6 +522,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       case 'pick': editSlot = null; sheet = null; long = true; onPick(b.dataset.pick); render(); break;
       case 'update': st.updateReady?.postMessage('skipWaiting'); break;
       case 'opinions': opinions.open(); break;
+      case 'music': songs.open(); break;
       case 'journal': journal.open(b.dataset.date ?? today(), r => { if (r.stamped) flash('도장 쾅! 일지까지 최고야'); else if (r.saved) flash('저장했어'); }); break;
       case 'weatherGo': { const places = [st.weather.change.to]; editSlot = null; sheet = null; store.set({ places, weatherDismissed: true }); rebuildPlan(); break; }
       case 'weatherDismiss': store.set({ weatherDismissed: true }); break;

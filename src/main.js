@@ -24,6 +24,7 @@ import { mountPlayer } from './ui/screens/player.js';
 import { mountEvaluate } from './ui/screens/evaluate.js';
 import { mountJournal } from './ui/screens/journal.js';
 import { mountRequests } from './ui/screens/requests.js';
+import { mountSongs } from './ui/screens/songs.js';
 import { mountStats } from './ui/screens/stats.js';
 import { mountCoupons } from './ui/screens/coupons.js';
 import { mountSettings } from './ui/screens/settings.js';
@@ -196,7 +197,7 @@ const study = mountStudy(screens.study, { store, local, leave: () => leaveScreen
 
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));
-const music = createMusic({ audio, media });
+const music = createMusic({ audio, media, local });
 Promise.resolve(music.load()).catch(() => {}); // 음악이 없어도 운동은 된다
 const voice = createVoice();
 
@@ -209,6 +210,7 @@ const deliver = async () => {
   if (sync.status().state === 'ok' && RELAY) await postOpinions();
 };
 const opinions = mountRequests(document.getElementById('journal'), { repo, isAdmin, deliver });
+const songs = mountSongs(document.getElementById('journal'), { music });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, keep, journal,
@@ -230,7 +232,7 @@ const player = mountPlayer(screens.player, {
 });
 
 const menu = mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, home,
+  store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, songs, home,
   onSingle: id => {
     const { plan, error } = singlePlan(planArgs(), id); // 누른 순간의 장소·시간·남은 점프로 다시 짬
     if (error) { rebuildPlan(); return error; }
@@ -259,7 +261,7 @@ const menu = mountMenu(screens.menu, {
 const coupons = mountCoupons(document.getElementById('journal'), { store, repo, today, sync });
 mountStats(screens.stats, { store, repo, today, journal, coupons, home, leave: () => leaveScreen() });
 const family = mountFamily(screens.family, { store, repo, today, journal, opinions, sync, openMenu: () => { rebuildPlan(); store.set({ screen: 'menu' }); } });
-const settings = mountSettings(screens.settings, { store, repo, local, audio, media, ai, coach, today, rebuildPlan, backup, sync, cloud, home, leave: () => leaveScreen(), music, voice });
+const settings = mountSettings(screens.settings, { store, repo, local, audio, media, ai, coach, today, rebuildPlan, backup, sync, cloud, home, leave: () => leaveScreen(), voice });
 
 store.subscribe((st, prev) => { if (st.syncTick !== prev.syncTick) evaluate.refreshKeep(); });
 
@@ -303,7 +305,7 @@ const leaveScreen = () => store.set({ screen: parent() });
 const on = name => store.get().screen === name;
 const back = createBack({
   layers: [ // 위에 겹친 것부터
-    coupons, opinions, review, journal, evaluate,
+    coupons, opinions, songs, review, journal, evaluate,
     { isOpen: () => on('player') && player.isRunning(), back: () => player.back() },
     { isOpen: () => on('menu') && menu.isOpen(), back: () => menu.back() },
     { isOpen: () => on('settings') && settings.isOpen(), back: () => settings.back() },

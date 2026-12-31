@@ -13,27 +13,11 @@ import { weeklyLoad, weekStartOf, contactLimitFor, typeIce } from '../../domain/
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
 import { AREAS } from '../../domain/weather.js';
 import { SYNC_KO, LOGIN_KO } from '../sync-text.js';
+import { MB, WARN_MB, MAX_MB, fmtMB, videoDuration } from '../media-file.js';
 
-const MB = 1024 * 1024;
-const WARN_MB = 100, MAX_MB = 300;
-const fmtMB = b => `${(b / MB).toFixed(b < 10 * MB ? 1 : 0)}MB`;
-
-function videoDuration(blob) {
-  return new Promise(res => {
-    const v = document.createElement('video');
-    v.preload = 'metadata';
-    let timer;
-    const done = d => { clearTimeout(timer); v.onloadedmetadata = v.onerror = null; URL.revokeObjectURL(v.src); v.removeAttribute('src'); v.load(); res(d); };
-    v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : null);
-    v.onerror = () => done(null);
-    timer = setTimeout(() => done(null), 5000); // 사파리가 메타데이터를 안 줄 때 멈추지 않게, 붙잡은 영상도 놓는다
-    v.src = URL.createObjectURL(blob);
-  });
-}
-
-export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', leave = null, music = null, voice = null }) {
+export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', leave = null, voice = null }) {
   let asking = false, askedMsg = '';
-  let clips = [], song = null, est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
+  let clips = [], est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
   let trimEd = null; // { clipId, url, duration, start, end, by }
   let pendingImport = null; // { obj, lost } 지금 기록이 사라지는 백업을 골랐을 때 한 번 더 묻기
   let planDirty = false; // 메뉴에 영향 주는 설정(키 크는 시기)을 바꿨을 때만 돌아가며 새로 짬 — 엄마가 고친 메뉴 지키기
@@ -84,7 +68,6 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
       const m = await media();
       const all = await m.list();
       clips = all.filter(c => c.exerciseId !== MUSIC_KEY);
-      song = all.find(c => c.exerciseId === MUSIC_KEY) ?? null;
       est = await m.estimate();
     } catch { clips = []; }
     render();
@@ -211,11 +194,6 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
             <div class="flex gap-3 flex-wrap">${toggle('beeps', s.beeps, '3·2·1 비프')}${toggle('chimes', s.chimes, '차임')}
               <button data-action="testsound" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">소리 시험</button></div>
             <div class="text-base text-muted">무음 모드에서 안 들리면 아이패드 소리를 켜 주세요.</div>
-            <div class="flex gap-3 items-center flex-wrap"><div class="text-xl font-bold">운동 음악</div>
-              <label class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2 flex items-center cursor-pointer">${song ? '다른 음악으로' : '음악 고르기'}
-                <input type="file" accept="audio/*" data-action="music" class="hidden"></label>
-              ${song ? '<button data-action="delmusic" class="h-12 px-4 rounded-xl text-lg font-semibold bg-surface2">음악 빼기</button>' : ''}</div>
-            <div class="text-base text-muted">${song ? '운동할 때 고른 음악이 나와요. ' : ''}음악 파일은 이 기기에만 있어요. 유튜브나 음악 앱의 노래는 쓸 수 없어요.</div>
             ${voice?.supported ? `<div class="flex gap-3 items-center flex-wrap">${toggle('voiceNext', !!local.get('voiceNext'), '말로 넘기기')}</div>
             <div class="text-base text-muted">부모님이 정해 주세요. 켜면 운동하는 동안 마이크가 켜지고, “다음”이라고 말하면 넘어가요. ${voice.isLocal() ? '소리는 이 기기 안에서만 알아들어요.' : '말을 알아듣는 동안 소리가 애플이나 구글 서버로 갈 수 있어요.'} 앱은 소리와 말을 저장하지 않아요.</div>`
               : '<div class="text-base text-muted">말로 넘기기는 이 기기에서 쓸 수 없어요.</div>'}`)}
@@ -376,11 +354,6 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         flash(r?.by === 'ai' ? 'AI 가 구간을 골랐어요' : `AI 를 못 써서 움직임으로 골랐어요${r?.aiError ? ` (${r.aiError})` : ''}`);
         break;
       }
-      case 'delmusic':
-        if (song) await (await media()).deleteClip(song.clipId);
-        await music?.load();
-        flash('음악을 뺐어요'); refreshClips();
-        break;
       case 'delvideo': {
         await (await media()).deleteClip(b.dataset.clip);
         const map = { ...(s.videoMap ?? {}) }; delete map[b.dataset.ex];
@@ -430,20 +403,6 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         onVideoChanged?.();
         flash(`${byId(t.dataset.ex).name} 영상 저장! 시범 구간 고르는 중…`);
         autoTrim({ media, ai, clipId }).then(r => { flash(r?.by === 'ai' ? 'AI 가 시범 구간을 골랐어요' : '움직임으로 시범 구간을 골랐어요'); refreshClips(); }).catch(() => {});
-      } catch {
-        flash('저장 공간이 부족해요. 다른 영상을 지워 주세요');
-      }
-      refreshClips();
-    }
-    if (t.dataset.action === 'music' && t.files?.[0]) {
-      const f = t.files[0];
-      if (f.size > MAX_MB * MB) { flash(`음악 파일이 너무 커요(${fmtMB(f.size)})`); return; }
-      const durationSec = await videoDuration(f);
-      if (!durationSec) { flash('이 파일은 틀 수 없어요. 다른 음악을 골라 주세요'); return; }
-      try {
-        await (await media()).putClip({ exerciseId: MUSIC_KEY, blob: f, durationSec });
-        await music?.load();
-        flash('음악을 골랐어요');
       } catch {
         flash('저장 공간이 부족해요. 다른 영상을 지워 주세요');
       }
