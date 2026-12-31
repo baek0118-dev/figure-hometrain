@@ -161,8 +161,8 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     return n >= 3 && (!last || Date.parse(today()) - Date.parse(last) >= 7 * 86400000);
   }
 
-  // 이어진 길: 첫 운동부터 마지막까지 번호 점을 선으로 잇는다. 본운동만 순서를 바꿀 수 있다(끌기·위아래).
-  function pathView(plan) {
+  // 이어진 길: 첫 운동부터 마지막까지 번호 점을 선으로 잇는다. 본운동만 순서를 바꿀 수 있다(끌기·위아래). edit=false 면 보기만.
+  function pathView(plan, edit = true) {
     const mains = plan.items.flatMap((i, idx) => (i.block === 'main' ? [idx] : []));
     const btn = 'w-11 h-11 shrink-0 rounded-xl bg-surface2 flex items-center justify-center text-lg';
     const rows = plan.items.map((item, idx) => {
@@ -171,11 +171,11 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
       const m = mains.indexOf(idx);
       const s = main ? plan.slots[item.slot] : null;
       const step = (action, to, label, glyph) => `<button data-action="${action}" data-idx="${idx}" data-to="${to ?? ''}" ${to == null ? 'disabled' : ''} class="${btn} disabled:opacity-30" aria-label="${esc(ex.name)} ${label}">${glyph}</button>`;
-      const controls = main ? `<div class="ml-auto flex gap-1.5">
+      const controls = main && edit ? `<div class="ml-auto flex gap-1.5">
           <div data-ref="grip" data-idx="${idx}" class="${btn} touch-none cursor-grab" aria-hidden="true" title="끌어서 옮기기">≡</div>
           ${step('up', mains[m - 1], '위로', '▲')}${step('down', mains[m + 1], '아래로', '▼')}
           <button data-action="edit" data-slot="${item.slot}" class="${btn}" aria-label="${CAT_KO[s.category]} 바꾸기">${icon('edit')}</button></div>` : '';
-      return `<li data-row="${idx}" ${main ? 'data-main' : ''} class="relative flex gap-3 pb-2">
+      return `<li ${edit ? `data-row="${idx}" ${main ? 'data-main' : ''}` : ''} class="relative flex gap-3 pb-2">
         ${idx < plan.items.length - 1 ? '<span class="absolute left-4 top-9 -bottom-3 w-1 rounded bg-trail" aria-hidden="true"></span>' : ''}
         <span class="relative shrink-0 mt-2 w-9 h-9 rounded-full bg-surface border-4 border-[color:var(--trail)] flex items-center justify-center text-sm font-bold nums">${idx + 1}</span>
         <div class="card flex-1 min-w-0 rounded-2xl px-4 py-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -186,7 +186,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
         </div></li>`;
     }).join('');
     // 동작을 다 뺀 블록은 줄이 없으니 담기 단추를 남긴다
-    const empty = plan.slots.map((s, k) => (blockItems(plan, k).length ? '' : `<button data-action="edit" data-slot="${k}" class="h-11 px-4 rounded-xl bg-surface2 text-base font-semibold flex items-center gap-2">${icon('plus')}${CAT_KO[s.category]} 담기</button>`)).join('');
+    const empty = plan.slots.map((s, k) => (!edit || blockItems(plan, k).length ? '' : `<button data-action="edit" data-slot="${k}" class="h-11 px-4 rounded-xl bg-surface2 text-base font-semibold flex items-center gap-2">${icon('plus')}${CAT_KO[s.category]} 담기</button>`)).join('');
     return `<ol class="shrink-0 flex flex-col">${rows}</ol>${empty ? `<div class="shrink-0 flex flex-wrap gap-2">${empty}</div>` : ''}`;
   }
 
@@ -255,7 +255,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
   function todayCard(st) {
     const { plan } = st;
     const title = st.recipeName ?? st.picks.find(p => p.id === st.pick?.id)?.title;
-    return `<div class="card shrink-0 my-auto rounded-[28px] px-8 py-8 portrait:px-6 short:px-4 short:py-3 flex flex-col gap-3 short:gap-1.5">
+    return `<div class="card shrink-0 rounded-[28px] px-8 py-5 portrait:px-6 short:px-4 short:py-3 flex flex-col gap-3 short:gap-1.5">
           ${title ? '<div class="text-lg short:text-base font-semibold text-muted">오늘의 운동</div>' : ''}
           <div class="text-[40px] portrait:text-[34px] short:text-2xl font-bold tracking-tight leading-tight break-keep">${esc(title ?? '오늘의 운동')}</div>
           <div class="text-2xl short:text-lg font-semibold nums"><span class="${plan.overTime ? 'text-[color:var(--prep)]' : ''}">${minutes(plan.totalSec)}분</span> · 동작 ${plan.items.length}개 · ${st.places.map(p => PLACE_KO[p]).join('·')}</div>
@@ -331,11 +331,11 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (drag) return; // 끄는 동안 다시 그리면 손잡이가 사라진다 — 놓을 때 그린다
     const st = store.get();
     if (!st.plan) return;
-    const scrolled = [...el.querySelectorAll('[data-ref="cards"]')].map(c => c.scrollTop);
+    const scrolled = [...el.querySelectorAll('[data-ref="cards"]')].map(c => [c.dataset.view, c.scrollTop]);
     const typing = document.activeElement?.dataset?.ref === 'recipeName' ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const keepScroll = () => {
-      el.querySelectorAll('[data-ref="cards"]').forEach((c, i) => { c.scrollTop = scrolled[i] ?? 0; });
+      el.querySelectorAll('[data-ref="cards"]').forEach((c, i) => { c.scrollTop = scrolled[i]?.[0] === c.dataset.view ? scrolled[i][1] : 0; });
       const name = caret && el.querySelector('[data-ref="recipeName"]');
       if (name) { name.focus({ preventScroll: true }); name.setSelectionRange(...caret); }
     };
@@ -352,9 +352,10 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     if (!classic(plan)) {
       el.innerHTML = shell(`
       ${header(st)}
-      <div class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
+      <div data-ref="cards" data-view="long" class="scroll-y flex-1 min-h-0 flex flex-col gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-2 short:pt-1">
         ${list.length ? `<div class="shrink-0">${alertRow(list)}</div>` : ''}
         ${todayCard(st)}
+        ${pathView(plan, false)}
       </div>
       <div class="shrink-0 flex flex-col short:flex-row gap-3 short:gap-2 px-7 portrait:px-4 short:px-3 pt-3 pb-6 portrait:pb-4 short:pt-1 short:pb-2">
         ${startBtn(plan)}
