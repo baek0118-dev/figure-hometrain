@@ -5,6 +5,8 @@
 import { byId } from '../data/exercises.js';
 
 const SWITCH_SEC = 5;
+// 늘이기는 자세를 풀고 다시 잡아야 해서 더 길게 (아이 의견)
+const STRETCH_SWITCH_SEC = 10;
 const DEFAULT_SEC_PER_REP = 3;
 export const PREP_SEC = { first: 30, fixed: 5, slotFirst: 15, slotNext: 10 };
 
@@ -22,7 +24,7 @@ export function compileItem(item, { prepSec, itemIndex = 0 } = {}) {
   for (let set = 1; set <= item.sets; set++) {
     if (ex?.perSide) {
       steps.push({ ...work('L'), set });
-      steps.push({ ...base, kind: 'switch', set, side: null, durationSec: SWITCH_SEC });
+      steps.push({ ...base, kind: 'switch', set, side: null, durationSec: ['flex', 'cooldown'].includes(ex.category) ? STRETCH_SWITCH_SEC : SWITCH_SEC });
       steps.push({ ...work('R'), set });
     } else {
       steps.push({ ...work(null), set });
