@@ -1,5 +1,5 @@
 // 공부 화면의 규칙: 글 묶음, 카드 순서, 외운 카드·틀린 문제 표시
-import { CLIPS } from '../data/study/guides.js';
+import { CLIPS, GUIDES } from '../data/study/guides.js';
 import { COMICS } from '../data/study/comics.js';
 
 export const GROUPS = {
@@ -10,7 +10,7 @@ export const GROUPS = {
 export const UNCHECKED = { basics: 1, level2: 1, ahead: 1, office: 1 };
 
 export const clipsOf = key => CLIPS.filter(c => c[9] === key);
-export const groupOf = key => clipsOf(key)[0]?.[0];
+export const groupOf = key => GUIDES[key]?.sec ?? clipsOf(key)[0]?.[0];
 
 // 글에 딸린 만화: 이름이 같은 만화 먼저, 없으면 그 글로 이어지는 첫 만화
 export const comicOf = key => (Object.hasOwn(COMICS, key) ? key : Object.keys(COMICS).find(k => COMICS[k].g.includes(key)));

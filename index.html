@@ -45,6 +45,8 @@
     /* 글꼴: Pretendard 가변(오프라인, vendor/VERSIONS.md) */
     @font-face { font-family: Pretendard; src: url('vendor/fonts/PretendardVariable-ksx-1.3.9.woff2') format('woff2'); font-weight: 45 920; font-display: swap; }
 
+    @font-face { font-family: GowunBatang; src: url('vendor/fonts/GowunBatang-story.woff2') format('woff2'); font-display: swap; }
+
     /* 테마 토큰 — 설계 §11.2 (day / night / outdoor) · 디자인 A 클린 라이트(2026-10-26)
        --shadow: 카드 그림자, --cat-*: 블록 색 점 */
     :root, [data-theme="day"] {
@@ -115,6 +117,29 @@
     .read li { margin: 6px 0; }
     .read a { text-decoration: underline; text-underline-offset: 3px; }
     [data-screen="study"] [tabindex="-1"]:focus { outline: none; }
+    /* 긴 이야기: 소설책처럼 바탕체로, 삽화는 글 사이에 */
+    .novel { font-family: GowunBatang, AppleMyungjo, Batang, serif; font-size: 19px; line-height: 1.95; }
+    .novel p { margin: 0 0 1.05em; }
+    .novel h2 { margin: 2.6em 0 1em; font-size: 23px; text-align: center; }
+    .novel .kind { margin: 0; font: 600 14px Pretendard, sans-serif; color: var(--muted); }
+    .novel .lead { color: var(--muted); }
+    .novel .fin { margin: 2em 0; text-align: center; color: var(--muted); }
+    .plate, .wideimg { display: block; width: 100%; height: auto; border-radius: 10px; }
+    .plate { margin: 30px 0; }
+    .fig:has(> .wideimg) { padding: 0; border: 0; background: none; }
+    .tales { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+    .tale { display: flex; flex-direction: column; text-align: left; background: var(--surface); box-shadow: var(--shadow); border-radius: 18px; overflow: hidden; }
+    .tale img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; }
+    .tale b { padding: 12px 16px 0; font-size: 18px; line-height: 1.4; }
+    .tale span { padding: 4px 16px 0; font-size: 15px; line-height: 1.5; }
+    .tale small { padding: 6px 16px 16px; font-size: 14px; color: var(--muted); }
+    .read table { width: 100%; margin: 14px 0; border-collapse: collapse; font-size: 16px; line-height: 1.55; }
+    .read th, .read td { padding: 9px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .read th { font-size: 14px; color: var(--muted); }
+    .read .bars { display: grid; gap: 10px; margin: 14px 0; font-size: 16px; }
+    .read .bars > div { display: grid; grid-template-columns: minmax(5em, auto) 1fr auto; align-items: center; gap: 10px; }
+    .read .bars i { height: 12px; border-radius: 6px; background: var(--mark); }
+    @media (max-width: 600px) { .read thead { display: none; } .read tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--line); } .read td { display: block; border: 0; padding: 2px 0; } .read td::before { content: attr(data-l) ' '; margin-right: 6px; font-size: 14px; font-weight: 600; color: var(--muted); } }
     /* 만화 책장: 부마다 칸 하나, 책 아래에 선반 */
     [data-screen="study"] { --case: #fdfaf5; --caseline: #e6d6bd; --wood: linear-gradient(#d9b27c 0 3px, #c4955a 3px 10px, #a87b45 10px); }
     [data-theme="night"] [data-screen="study"] { --case: #1d1a17; --caseline: #3b2e20; --wood: linear-gradient(#6b4a2c 0 3px, #543820 3px 10px, #3c2716 10px); }

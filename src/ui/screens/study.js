@@ -23,6 +23,7 @@ const shuffle = list => {
 };
 const btn = (action, arg, text, cls = PLAIN) => `<button data-action="${action}" data-arg="${arg}" class="${cls}">${text}</button>`;
 const row = (action, arg, text, sub = '') => `<button data-action="${action}" data-arg="${arg}" class="w-full min-h-[56px] py-2.5 border-t border-line flex items-center gap-3 text-left text-[17px] font-semibold"><span class="flex-1">${text}</span>${sub ? `<span class="shrink-0 text-sm font-medium text-muted">${sub}</span>` : ''}<span class="text-muted">${icon('chevronRight')}</span></button>`;
+const TALE_GROUPS = ['path', 'parents']; // 긴 이야기는 글 대신 이야기 탭에
 const episodes = Object.keys(COMICS);
 const panel = (k, i) => `src="assets/study/toon/${k}-${i}.webp" width="780" height="${i > 4 ? 630 : 624}"`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -53,25 +54,32 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
   const fig = f => (f ? `<div class="fig small">${f}</div>` : '');
 
   const pages = {
-    guides: () => `<div class="grid grid-cols-2 portrait:grid-cols-1 short:grid-cols-1 gap-x-10 gap-y-7">${Object.entries(GROUPS).map(([g, name]) => `<section>
+    guides: () => `<div class="grid grid-cols-2 portrait:grid-cols-1 short:grid-cols-1 gap-x-10 gap-y-7">${Object.entries(GROUPS).filter(([g]) => !TALE_GROUPS.includes(g)).map(([g, name]) => `<section>
         <h2 class="text-xl font-bold mb-2">${name}</h2>${Object.keys(GUIDES).filter(k => groupOf(k) === g).map(k => row('guide', k, GUIDES[k].t)).join('')}</section>`).join('')}</div>`,
 
     guide: () => {
       const g = GUIDES[view.key], group = groupOf(view.key), clips = clipsOf(view.key), comic = comicOf(view.key);
       const quiz = QUIZ.filter(q => q[5] === view.key).length;
-      const text = ([h, b]) => `<h2>${h}</h2>${Array.isArray(b) ? (t => `<${t}>${b.map(x => `<li>${x}</li>`).join('')}</${t}>`)(h.includes('순서') ? 'ol' : 'ul') : `<p>${b}</p>`}`;
+      const text = ([h, b]) => `<h2>${h}</h2>${Array.isArray(b) ? (t => `<${t}>${b.map(x => `<li>${x}</li>`).join('')}</${t}>`)(h.includes('순서') ? 'ol' : 'ul') : `${b.startsWith('<') ? b : `<p>${b}</p>`}`}`;
+      const more = `${quiz ? `<p>${btn('guideQuiz', view.key, `확인 문제 ${quiz}개 풀기`, PRIMARY)}</p>` : ''}
+        ${g.next.length ? `<h2>이어서 읽기</h2>${g.next.map(k => row('guide', k, GUIDES[k].t)).join('')}` : ''}
+        ${clips.length ? `<h2>참고 영상</h2><p class="text-muted text-[15px]">누르면 유튜브로 열려요.</p><ul>${clips.map(c => `<li><a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${c[1]}${c[2] ? `&t=${c[2]}s` : ''}">${esc(c[3])}</a> <span class="text-muted text-sm">${esc(c[4])}${c[2] ? `, ${clock(c[2])}부터` : ''}</span></li>`).join('')}</ul>
+          ${!g.story && clips.some(c => !c[11]) ? '<p class="text-muted text-[15px]">읽을 수 있는 자막이 없는 영상이 있어요. 그 영상에 대한 글은 영상을 옮긴 것이 아니라 일반적인 설명이에요.</p>' : ''}` : ''}`;
+      if (g.story) return `<article class="read">
+        <div class="novel"><p class="kind">${g.lv} · 읽는 데 ${g.min}분쯤</p><h1 tabindex="-1">${g.t}</h1><p class="lead">${g.lead}</p>${g.html}<p class="fin">끝</p></div>
+        <h2>엄마에게 남는 것</h2><ul>${g.mom.map(x => `<li>${x}</li>`).join('')}</ul>
+        <h2>아이에게는</h2><p>${g.kid}</p>
+        <p class="text-muted text-[15px]">${g.lv === '실화' ? '사실을 바탕으로 장면을 이야기답게 이어 썼어요. ' : ''}${g.src} 그림은 상상해서 그린 것이라 실제 인물의 모습이 아니에요.</p>
+        ${comic ? btn('comic', comic, `만화로 보기: ${COMICS[comic].t}`) : ''}${more}</article>`;
       return `<article class="read">
         <p class="text-sm font-semibold text-muted">${g.lv}</p><h1 tabindex="-1">${g.t}</h1>
         ${UNCHECKED[group] ? NOTE : ''}<p>${g.lead}</p>
         ${comic ? btn('comic', comic, `만화로 먼저 보기: ${COMICS[comic].t}`) : ''}
-        ${g.figs.map(f => `<div class="fig">${f}</div>`).join('')}${g.figs.some(f => /var\(--[lr]f\)|assets\/study/.test(f)) ? FEET : ''}
+        ${g.figs.map(f => `<div class="fig">${f}</div>`).join('')}${g.figs.some(f => /var\(--[lr]f\)|assets\/study\/(?!story)/.test(f)) ? FEET : ''}
         ${g.body.map(text).join('')}
-        <h2>${group === 'path' || group === 'parents' ? '엄마가 해 볼 것' : '엄마가 볼 곳'}</h2><ul>${g.watch.map(x => `<li>${x}</li>`).join('')}</ul>
+        <h2>${g.sec ? '엄마가 해 볼 것' : '엄마가 볼 곳'}</h2><ul>${g.watch.map(x => `<li>${x}</li>`).join('')}</ul>
         <h2>아이에게는</h2><p>${g.kid}</p>
-        ${quiz ? `<p>${btn('guideQuiz', view.key, `확인 문제 ${quiz}개 풀기`, PRIMARY)}</p>` : ''}
-        ${g.next.length ? `<h2>이어서 읽기</h2>${g.next.map(k => row('guide', k, GUIDES[k].t)).join('')}` : ''}
-        ${clips.length ? `<h2>참고 영상</h2><p class="text-muted text-[15px]">누르면 유튜브로 열려요.</p><ul>${clips.map(c => `<li><a target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=${c[1]}${c[2] ? `&t=${c[2]}s` : ''}">${esc(c[3])}</a> <span class="text-muted text-sm">${esc(c[4])}${c[2] ? `, ${clock(c[2])}부터` : ''}</span></li>`).join('')}</ul>
-          ${clips.some(c => !c[11]) ? '<p class="text-muted text-[15px]">읽을 수 있는 자막이 없는 영상이 있어요. 그 영상에 대한 글은 영상을 옮긴 것이 아니라 일반적인 설명이에요.</p>' : ''}` : ''}
+        ${more}
       </article>`;
     },
 
@@ -139,7 +147,9 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
         <div class="mt-5 flex flex-wrap gap-3">${next ? btn('comicTurn', next, `다음 만화: ${COMICS[next].t}`, PRIMARY) : ''}${prev ? btn('comicTurn', prev, `이전 만화: ${COMICS[prev].t}`) : ''}${c.g.map(g => btn('guide', g, `글로 읽기: ${GUIDES[g].t}`)).join('')}${quiz ? btn('guideQuiz', key, `확인 문제 ${quiz}개 풀기`) : ''}</div></div>`;
     },
 
-    stories: () => `<ul class="max-w-3xl mx-auto">${STORIES.map(s => `<li class="py-3.5 border-t border-line first:border-t-0 text-lg">${esc(s)}</li>`).join('')}</ul>`,
+    stories: () => `<div class="flex flex-col gap-8">${TALE_GROUPS.map(s => `<section><h2 class="text-xl font-bold mb-3">${GROUPS[s]}</h2>
+        <div class="tales">${Object.keys(GUIDES).filter(k => groupOf(k) === s).map(k => { const g = GUIDES[k]; return `<button data-action="guide" data-arg="${k}" class="tale"><img src="assets/study/story/${g.cover}.webp" width="1200" height="800" alt="" loading="lazy"><b>${g.t}</b><span>${g.note}</span><small>${g.lv} · 읽는 데 ${g.min}분쯤</small></button>`; }).join('')}</div></section>`).join('')}
+      <section><h2 class="text-xl font-bold mb-2">한 줄 이야기</h2><ul>${STORIES.map(s => `<li class="py-3.5 border-t border-line first:border-t-0 text-lg">${esc(s)}</li>`).join('')}</ul></section></div>`,
   };
 
   function render(top = 0) {
