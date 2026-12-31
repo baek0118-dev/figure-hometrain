@@ -1,8 +1,8 @@
 // 의견 상자 창 — docs/specs/2026-12-27-requests-inbox-design.md. 메뉴·가족 화면 머리의 '의견' 단추로 연다.
-// 가족 연결이 되어 있으면 맞추기 뒤 비공개 저장소 Issue 로 저절로 간다(sync/opinions.js). 안 되면 'Claude에게 보내기'로 공유 창·복사 → 어른이 프로젝트 채팅에 붙여 넣는다(공개 저장소엔 안 감).
+// '의견 보내기'를 누르면 이 기기에 저장하고 바로 비공개 저장소 Issue 로 보낸다(deliver, 공개 저장소엔 안 감). 못 간 글은 다음 맞추기 때 저절로 다시 간다(sync/opinions.js).
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
-import { REQUEST_KINDS, REQUEST_MAX, requestsText, designText, pinPlace, decisionText, readDecisions } from '../../domain/requests.js';
+import { REQUEST_KINDS, REQUEST_MAX, designText, pinPlace, decisionText, readDecisions } from '../../domain/requests.js';
 import { DESIGN_VIEWS, DESIGN_ROUNDS, designImg } from '../../data/designs.js';
 import { LEVELS, CARDS, MOCK_CSS, WHYS, OTHER } from '../../data/decisions.js';
 
@@ -17,15 +17,18 @@ const ASK = '디자인 회의에서 이것도 정하고 싶어요:';
 const PIN_COLOR = { like: '#1f9d6b', change: '#e8457a' };
 const PIN_LABEL = { like: '좋아요', change: '바꾸고 싶어요' };
 const MIC_FAIL = '!키보드의 마이크 단추를 눌러 말해도 돼요';
-const CHIP = { new: ['새로 적음', 'bg-surface2'], sent: ['Claude에게 보냄', 'bg-accent text-white'], done: ['반영됨', 'bg-surface2 text-muted'] };
+const CHIP = { new: ['기다리는 중', 'bg-surface2'], sent: ['보냈어요', 'bg-accent text-white'], done: ['반영됨', 'bg-surface2 text-muted'] };
+const WAIT = { login: '!가족 연결이 안 되어 있어요. 글은 잘 있고, 연결하면 저절로 보내요', fail: '!아직 못 보냈어요. 글은 잘 있고, 잠시 뒤 저절로 다시 보내요' };
 const md = at => { const d = new Date(at); return `${d.getMonth() + 1}/${d.getDate()}`; };
 
-export function mountRequests(el, { repo, today, isAdmin = () => false, version = async () => '', share = navigator.share?.bind(navigator), copy = t => navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject(new Error('no clipboard')) }) {
-  let open = false, kind = 'idea', msg = '', manual = '', ver = '';
+// deliver: 저장한 의견을 지금 보낸다. 가족 연결이 없으면 'login'. 갔는지는 의견 상태(sent)로 안다
+export function mountRequests(el, { repo, isAdmin = () => false, deliver = async () => {} }) {
+  let open = false, kind = 'idea', msg = '';
+  let going = null; // 방금 보낸 의견 { id, ok: 가면 보일 말, shown: 지금 보이는 말, busy }
+  let sentAt = 0;
   let warned = null, text = '', say = '', view = 'today', pick = '', mode = 'like', pins = [], rec = null, way = 'cards', cardId = '', choice = '', whys = [], cardSay = '', drafts = {}; // 쓰는 중인 것 — 저장 안 함
   const round = DESIGN_ROUNDS.at(-1);
 
-  const unsent = () => repo.opinions().filter(q => q.status === 'new');
   const stopMic = () => { const r = rec; rec = null; r?.abort(); };
   const close = () => { stopMic(); open = false; el.innerHTML = ''; };
   const box = () => el.querySelector('textarea[data-ref="text"]');
@@ -134,17 +137,20 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
       <div class="flex flex-wrap gap-2">${OTHER.map(x => chip('qchoose', x.k, x.name, x.k === choice)).join('')}</div>`;
   }
 
-  function draw(top = false) {
-    const y = top ? 0 : el.querySelector('[data-ref="scroll"]')?.scrollTop;
-    const list = repo.opinions().filter(q => q.kind === kind), n = unsent().length;
-    const tab = k => `<button data-action="qkind" data-value="${k}" class="flex-1 h-14 short:h-11 rounded-xl text-lg narrow:text-base leading-tight font-semibold ${k === kind ? 'bg-surface shadow' : 'text-muted'}" style="word-break:keep-all">${REQUEST_KINDS[k]}</button>`;
-    const row = q => `<div class="flex items-start gap-3 py-3 border-t border-line first:border-t-0">
+  const rowsHtml = () => repo.opinions().filter(q => q.kind === kind).map(q => {
+    const [label, look] = CHIP[q.status];
+    return `<div class="flex items-start gap-3 py-3 border-t border-line first:border-t-0">
         <div class="flex-1 min-w-0"><div class="text-sm text-muted nums">${md(q.at)} · ${q.by === 'kid' ? '아이' : '어른'}</div>
           <div class="text-lg leading-snug whitespace-pre-line break-words">${esc(q.text.replace(/^(결정 카드) \[\w+\]/, '$1:'))}</div></div>
-        <span class="shrink-0 px-3 py-1 rounded-full text-sm font-semibold whitespace-nowrap ${CHIP[q.status][1]}">${CHIP[q.status][0]}</span>
-        ${q.status === 'done' ? '' : `<button data-action="qdone" data-value="${esc(q.id)}" class="shrink-0 h-10 px-3 rounded-xl bg-surface2 text-sm font-semibold whitespace-nowrap">반영됐어요</button>`}
+        <span class="shrink-0 px-3 py-1 rounded-full text-sm font-semibold whitespace-nowrap ${look}">${going?.busy && q.id === going.id ? '보내는 중' : label}</span>
       </div>`;
-    const note = msg ? `<div class="text-lg font-semibold ${msg.startsWith('!') ? 'text-[color:var(--prep)]' : 'text-accent'}">${esc(msg.replace(/^!/, ''))}</div>` : '';
+  }).join('') || `<div class="text-lg text-muted py-2">아직 적은 ${kind === 'design' ? '디자인 의견' : REQUEST_KINDS[kind]}이 없어요</div>`;
+  const noteHtml = () => msg ? `<div class="text-lg font-semibold ${msg.startsWith('!') ? 'text-[color:var(--prep)]' : 'text-accent'}">${esc(msg.replace(/^!/, ''))}</div>` : '';
+
+  function draw(top = false) {
+    const y = top ? 0 : el.querySelector('[data-ref="scroll"]')?.scrollTop;
+    const tab = k => `<button data-action="qkind" data-value="${k}" class="flex-1 h-14 short:h-11 rounded-xl text-lg narrow:text-base leading-tight font-semibold ${k === kind ? 'bg-surface shadow' : 'text-muted'}" style="word-break:keep-all">${REQUEST_KINDS[k]}</button>`;
+    const note = `<div data-ref="note" style="display:contents">${noteHtml()}</div>`;
     el.innerHTML = `
       <div data-ref="scroll" class="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-6 short:pt-2 overflow-y-auto" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
         <div class="w-[1000px] max-w-full rounded-[28px] bg-surface shadow-2xl p-7 portrait:p-5 short:p-4 flex flex-col gap-4 short:gap-2">
@@ -164,7 +170,7 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
                 <textarea data-ref="text" maxlength="${REQUEST_MAX}" rows="3" placeholder="${inCards() ? '더 하고 싶은 말이 있으면 적거나 말해 주세요' : HINT[kind]}" class="flex-1 min-w-0 short:h-20 p-4 rounded-2xl bg-surface2 text-xl leading-relaxed" style="-webkit-user-select:text;user-select:text">${esc(draft())}</textarea>
                 <button data-action="qmic" aria-pressed="${!!rec}" aria-label="${rec ? '듣기 멈추기' : '말로 적기'}" class="shrink-0 w-16 rounded-2xl text-2xl flex flex-col items-center justify-center gap-1 ${rec ? 'bg-accent text-white animate-pulse' : 'bg-surface2'}">${icon('mic')}<span class="text-sm font-semibold">${rec ? '멈추기' : '말하기'}</span></button>
               </div>
-              <button data-action="qadd" class="h-14 short:h-11 rounded-2xl text-lg font-bold ${inCards() && choice ? 'bg-accent text-white' : 'bg-surface2'} flex items-center justify-center gap-2">${inCards() ? `${icon('check')}${choice === '?' ? '모르겠다고 남기기' : '이걸로 정하기'}` : `${icon('plus')}적어 두기`}</button>
+              <button data-action="qadd" class="h-14 short:h-11 rounded-2xl text-lg font-bold ${inCards() && !choice ? 'bg-surface2' : 'bg-accent text-white'} flex items-center justify-center gap-2">${inCards() ? `${icon('check')}${choice === '?' ? '모르겠다고 남기기' : '이걸로 정하기'}` : `${icon('arrowRight')}의견 보내기`}</button>
             </div>
             <div class="landscape:w-[300px] shrink-0 flex flex-col gap-2 p-3 rounded-2xl border border-line">
               <div class="text-base font-bold">이렇게 말해 보세요</div>
@@ -173,30 +179,32 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
             </div>
           </div>`}
           ${inCards() && !msg.startsWith('!') ? '' : note}
-          ${manual ? `<textarea readonly rows="6" class="w-full p-3 rounded-2xl bg-surface2 text-base" style="-webkit-user-select:text;user-select:text">${esc(manual)}</textarea>` : ''}
-          <div class="max-h-[36vh] overflow-y-auto">${list.map(row).join('') || `<div class="text-lg text-muted py-2">아직 적은 ${kind === 'design' ? '디자인 의견' : REQUEST_KINDS[kind]}이 없어요</div>`}</div>
-          <button data-action="qsend" ${n ? '' : 'disabled'} class="h-16 short:h-12 rounded-2xl text-xl short:text-lg font-bold bg-accent text-white flex items-center justify-center gap-2 whitespace-nowrap ${n ? '' : 'opacity-40'}">${icon('arrowRight')}Claude에게 보내기 (${n}개)</button>
-          <div class="text-base short:text-sm text-muted">적으면 자동으로 모여요(가족 연결이 되어 있을 때). 안 모인 글은 보내기를 눌러 부모님이 Claude 채팅에 붙여 넣어요.</div>
+          <div data-ref="list" class="max-h-[36vh] overflow-y-auto">${rowsHtml()}</div>
+          <div class="text-base short:text-sm text-muted">보낸 의견은 부모님과 Claude가 함께 보고 앱을 고쳐요.</div>
         </div>
       </div>`;
   }
 
-  async function send() {
-    const items = unsent();
-    if (!items.length) return;
-    const text = requestsText(items, { today: today(), version: ver || '?' }); // 기다리면 공유 창이 누른 순간을 잃는다 — 판 번호는 열 때 미리 받아 둠
-    manual = '';
-    try {
-      if (share) await share({ text });
-      else if (copy) await copy(text);
-      else throw new Error('no way');
-      msg = share ? '보냈어요. 채팅에 붙여 넣어 주세요' : '복사했어요. Claude 채팅에 붙여 넣어 주세요';
-    } catch (e) {
-      if (e?.name === 'AbortError') return; // 공유 창을 닫음 — 보낸 것으로 치지 않는다
-      manual = text; msg = '!자동으로 못 보냈어요. 아래 글을 길게 눌러 복사해 주세요';
+  // 알림과 목록만 새로 — 글 칸은 건드리지 않아 쓰던 글·마이크·키보드가 그대로다
+  function refresh() {
+    if (going && repo.opinions().find(q => q.id === going.id)?.status !== 'new') {
+      if (msg === going.shown) msg = going.ok;
+      going = null;
     }
-    if (!manual && !repo.markOpinions(items.map(q => q.id), 'sent').ok) msg = '!보냈는데 표시를 못 바꿨어요';
-    if (open) { read(); draw(); }
+    if (!open) return;
+    el.querySelector('[data-ref="note"]').innerHTML = noteHtml();
+    el.querySelector('[data-ref="list"]').innerHTML = rowsHtml();
+  }
+
+  // 방금 저장한 의견을 바로 보낸다. 기다리는 사이 다른 것을 눌러 알림이 바뀌었으면 알림은 그대로 둔다
+  async function send(ok, shown) {
+    msg = shown; sentAt = Date.now();
+    const g = going = { id: repo.opinions()[0].id, ok, shown, busy: true };
+    const how = await Promise.resolve().then(deliver).catch(() => {});
+    if (going !== g) return;
+    g.busy = false;
+    if ((!msg || msg === g.shown) && repo.opinions().find(q => q.id === g.id)?.status === 'new') msg = g.shown = WAIT[how] ?? WAIT.fail;
+    refresh();
   }
 
   // 카드 안에서는 모음으로. 안 보낸 글은 open() 에서 비우므로 한 번 알리고 닫는다
@@ -219,7 +227,10 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     switch (action) {
       case 'qclose': back(); return;
       case 'qkind': kind = value; msg = ''; break;
-      case 'qadd': if (inCards()) { draw(decide()); return; } add(); break;
+      case 'qadd':
+        // 이어진 두 번째 누름: 방금 나온 알림을 '적어 주세요'로 덮지 않는다
+        if (!draft().trim() && !pick && !choice && (Date.now() - sentAt < 1000 || (going?.busy && !inCards()))) break;
+        if (inCards()) { draw(decide()); return; } add(); break;
       case 'qway': way = value; msg = ''; break;
       case 'qdeck': openCard(''); msg = ''; draw(true); return;
       case 'qcard': openCard(value); msg = ''; draw(true); return;
@@ -239,8 +250,6 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
         break;
       }
       case 'qunpin': pins.splice(Number(value), 1); break;
-      case 'qdone': repo.markOpinions([value], 'done'); msg = ''; break;
-      case 'qsend': draw(); send(); return;
       default: return;
     }
     draw();
@@ -258,7 +267,8 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
     const next = [...CARDS.slice(at + 1), ...CARDS.slice(0, at)].find(c => !got[c.id]);
     choice = ''; whys = []; cardSay = '';
     openCard(next?.id ?? '');
-    msg = `정했어요: ${sel.name}.${next ? ' 다음 카드예요' : ' 카드를 모두 정했어요'}`;
+    const done = `정했어요: ${sel.name}.${next ? ' 다음 카드예요' : ' 카드를 모두 정했어요'}`;
+    send(done, done);
     return true;
   }
 
@@ -272,10 +282,11 @@ export function mountRequests(el, { repo, today, isAdmin = () => false, version 
       if (body.length >= REQUEST_MAX) { msg = '!글이 너무 길어요. 조금 줄여 주세요'; return; } // 잘린 채 저장하고 지우지 않게
     }
     const r = repo.saveOpinion({ kind, text: body, by: me() });
-    msg = r.ok ? '적어 뒀어요' : body.trim() ? '!저장하지 못했어요. 글이 너무 길거나 저장 공간이 부족해요' : '!한 줄만 적어 주세요';
+    if (!r.ok) msg = body.trim() ? '!저장하지 못했어요. 글이 너무 길거나 저장 공간이 부족해요' : '!한 줄만 적어 주세요';
     if (!r.ok) return;
+    send('보냈어요', '보내는 중이에요');
     if (kind === 'design') { say = ''; pick = ''; pins = []; mode = 'like'; view = 'today'; } else text = '';
   }
 
-  return { open: () => { stopMic(); open = true; msg = ''; manual = ''; text = ''; warned = null; draw(); version().then(v => { ver = v; }, () => {}); }, isOpen: () => open, back };
+  return { open: () => { stopMic(); open = true; msg = ''; text = ''; warned = null; draw(); }, refresh, isOpen: () => open, back };
 }

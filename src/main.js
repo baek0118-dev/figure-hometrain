@@ -85,7 +85,7 @@ const planKey = () => {
 let plannedFor = null; // 지금 메뉴를 짤 때의 값 (rebuildPlan)
 const postOpinions = createOpinionPost({ repo, cloud, relay: RELAY });
 const sync = sandbox ? null : createSync({ repo, local, cloud, onChange: ({ changed, state }) => {
-  if (state === 'ok' && RELAY) postOpinions();
+  if (state === 'ok' && RELAY) postOpinions().then(() => opinions.refresh());
   const st = store.get();
   store.set({ syncTick: (st.syncTick ?? 0) + 1, ...(changed ? { recordsTick: (st.recordsTick ?? 0) + 1 } : {}) });
   if (isAdmin() && st.screen === 'start') store.set({ screen: 'family' });
@@ -202,9 +202,13 @@ const voice = createVoice();
 
 const journal = mountJournal(document.getElementById('journal'), { repo, local, today, isAdmin });
 const review = mountReview(document.getElementById('journal'), { repo, today, weather });
-// 보낼 글에 적을 앱 판 — sw.js 의 VERSION
-const appVersion = () => fetch('sw.js').then(r => r.text()).then(t => t.match(/VERSION = '([^']+)'/)?.[1] ?? '');
-const opinions = mountRequests(document.getElementById('journal'), { repo, today, isAdmin, version: appVersion });
+// 의견은 2초 뒤 맞추기를 기다리지 않고 바로: 가족 서버에 올린 뒤 중계에 알린다
+const deliver = async () => {
+  if (!sync || !cloud.signedIn()) return 'login';
+  await sync.run();
+  if (sync.status().state === 'ok' && RELAY) await postOpinions();
+};
+const opinions = mountRequests(document.getElementById('journal'), { repo, isAdmin, deliver });
 
 const evaluate = mountEvaluate(document.getElementById('modal'), {
   repo, backup, keep, journal,
