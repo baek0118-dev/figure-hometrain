@@ -1,11 +1,11 @@
-// 피겨 공부 — 글·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제는 이 기기에만 저장한다.
+// 피겨 공부 — 글·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제·읽은 만화는 이 기기에만 저장한다.
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { GUIDES } from '../../data/study/guides.js';
-import { COMICS } from '../../data/study/comics.js';
+import { COMICS, COMIC_PARTS } from '../../data/study/comics.js';
 import { TOPICS, CARDS, QUIZ } from '../../data/study/study.js';
 import { STORIES } from '../../data/stories.js';
-import { GROUPS, UNCHECKED, clipsOf, groupOf, nextCards, mark } from '../../domain/study.js';
+import { GROUPS, UNCHECKED, clipsOf, groupOf, comicOf, needsCoach, nextCards, mark } from '../../domain/study.js';
 
 const TABS = { guides: '글', cards: '카드', quiz: '문제', comics: '만화', stories: '이야기' };
 const FEET = '<p class="text-sm font-semibold text-center -mt-2 mb-4"><span style="color:var(--lf)">왼발(파랑)</span> <span class="ml-3" style="color:var(--rf)">오른발(빨강)</span></p>';
@@ -23,12 +23,14 @@ const shuffle = list => {
 };
 const btn = (action, arg, text, cls = PLAIN) => `<button data-action="${action}" data-arg="${arg}" class="${cls}">${text}</button>`;
 const row = (action, arg, text, sub = '') => `<button data-action="${action}" data-arg="${arg}" class="w-full min-h-[56px] py-2.5 border-t border-line flex items-center gap-3 text-left text-[17px] font-semibold"><span class="flex-1">${text}</span>${sub ? `<span class="shrink-0 text-sm font-medium text-muted">${sub}</span>` : ''}<span class="text-muted">${icon('chevronRight')}</span></button>`;
+const episodes = Object.keys(COMICS);
+const panel = (k, i) => `src="assets/study/toon/${k}-${i}.webp" width="780" height="${i > 4 ? 630 : 624}"`;
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function mountStudy(el, { store, local, leave = () => store.set({ screen: 'menu' }) }) {
   // stack: 뒤로 가기용으로 지나온 화면과 스크롤 자리를 쌓는다
   let view, stack;
-  const saved = () => ({ known: {}, wrong: {}, ...local.get('study', {}) });
+  const saved = () => ({ known: {}, wrong: {}, read: {}, ...local.get('study', {}) });
   const save = (name, id, on) => { const s = saved(); local.set('study', { ...s, [name]: mark(s[name], id, on) }); };
 
   function deck(topic, left) {
@@ -55,13 +57,13 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
         <h2 class="text-xl font-bold mb-2">${name}</h2>${Object.keys(GUIDES).filter(k => groupOf(k) === g).map(k => row('guide', k, GUIDES[k].t)).join('')}</section>`).join('')}</div>`,
 
     guide: () => {
-      const g = GUIDES[view.key], group = groupOf(view.key), clips = clipsOf(view.key);
+      const g = GUIDES[view.key], group = groupOf(view.key), clips = clipsOf(view.key), comic = comicOf(view.key);
       const quiz = QUIZ.filter(q => q[5] === view.key).length;
       const text = ([h, b]) => `<h2>${h}</h2>${Array.isArray(b) ? (t => `<${t}>${b.map(x => `<li>${x}</li>`).join('')}</${t}>`)(h.includes('순서') ? 'ol' : 'ul') : `<p>${b}</p>`}`;
       return `<article class="read">
         <p class="text-sm font-semibold text-muted">${g.lv}</p><h1 tabindex="-1">${g.t}</h1>
         ${UNCHECKED[group] ? NOTE : ''}<p>${g.lead}</p>
-        ${COMICS[view.key] ? btn('comic', view.key, `만화로 먼저 보기: ${COMICS[view.key].t}`) : ''}
+        ${comic ? btn('comic', comic, `만화로 먼저 보기: ${COMICS[comic].t}`) : ''}
         ${g.figs.map(f => `<div class="fig">${f}</div>`).join('')}${g.figs.some(f => /var\(--[lr]f\)|assets\/study/.test(f)) ? FEET : ''}
         ${g.body.map(text).join('')}
         <h2>${group === 'path' || group === 'parents' ? '엄마가 해 볼 것' : '엄마가 볼 곳'}</h2><ul>${g.watch.map(x => `<li>${x}</li>`).join('')}</ul>
@@ -115,14 +117,26 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
           <div class="mt-4 flex flex-wrap gap-3">${btn('next', '', view.i + 1 < total ? '다음 문제' : '결과 보기', PRIMARY)}${btn('guide', q[5], `설명 읽기: ${GUIDES[q[5]].t}`)}</div>` : ''}</div>`);
     },
 
-    comics: () => `<div class="grid grid-cols-3 portrait:grid-cols-2 gap-5 narrow:gap-3">${Object.entries(COMICS).map(([k, c], i) => `<button data-action="comic" data-arg="${k}" class="text-left"><img src="assets/study/toon/${k}-${c.cover}.webp" alt="" width="780" height="${c.cover > 4 ? 630 : 624}" loading="lazy" class="w-full h-auto rounded-2xl"><span class="block mt-2 text-[17px] narrow:text-base font-semibold leading-snug">${i + 1}화. ${c.t}</span></button>`).join('')}</div>`,
+    comics: () => {
+      const { read } = saved(), n = episodes.filter(k => read[k]).length;
+      const book = k => {
+        const c = COMICS[k];
+        return `<button data-action="comic" data-arg="${k}" class="book p${c.part}"><span class="spine"><span>${episodes.indexOf(k) + 1}화</span><span>${read[k] ? `읽음 ${icon('check')}` : c.badge}</span></span>
+          <img ${panel(k, c.cover)} alt="" loading="lazy"><b>${c.t}</b><small>${c.sub}</small></button>`;
+      };
+      return `<div class="flex flex-col gap-4">
+        ${chips('comicPart', [['', '전체'], ...Object.entries(COMIC_PARTS).map(([i, [, , short]]) => [i, `${i}부 ${short}`])], view.part ?? '')}
+        <div><p class="text-sm font-semibold text-muted nums mb-1.5">읽은 만화 ${n} / ${episodes.length}</p><div class="h-2 rounded-full bg-surface2 overflow-hidden"><div class="h-full bg-go" style="width:${100 * n / episodes.length}%"></div></div></div>
+        ${Object.entries(COMIC_PARTS).filter(([i]) => !view.part || i === view.part).map(([i, [name, about]]) => `<section class="bookcase"><h2 class="text-xl font-bold">${i}부. ${name}</h2><p class="text-[15px] text-muted">${about}</p>
+          <div class="books">${episodes.filter(k => COMICS[k].part === +i).map(book).join('')}</div></section>`).join('')}</div>`;
+    },
 
     comic: () => {
-      const c = COMICS[view.key], keys = Object.keys(COMICS), next = keys[keys.indexOf(view.key) + 1];
-      const quiz = QUIZ.filter(q => q[5] === view.key).length;
-      return `<div class="max-w-4xl mx-auto"><h1 tabindex="-1" class="text-[28px] font-bold tracking-tight mb-4">${c.t}</h1>${UNCHECKED[groupOf(view.key)] ? `<div class="mb-4">${NOTE}</div>` : ''}
-        <div class="grid grid-cols-2 narrow:grid-cols-1 gap-3">${c.p.map((p, i) => `<img src="assets/study/toon/${view.key}-${i + 1}.webp" alt="${i + 1}번째 칸. ${esc(p)}" width="780" height="${i > 3 ? 630 : 624}" ${i > 1 ? 'loading="lazy"' : ''} class="w-full h-auto rounded-xl">`).join('')}</div>
-        <div class="mt-5 flex flex-wrap gap-3">${btn('guide', view.key, '글로 자세히 읽기')}${quiz ? btn('guideQuiz', view.key, `확인 문제 ${quiz}개 풀기`) : ''}${next ? btn('comic', next, `다음 만화: ${COMICS[next].t}`) : ''}</div></div>`;
+      const { key } = view, c = COMICS[key], i = episodes.indexOf(key), prev = episodes[i - 1], next = episodes[i + 1];
+      const quiz = QUIZ.filter(q => q[5] === key).length;
+      return `<div class="max-w-4xl mx-auto"><p class="text-sm font-semibold text-muted">${i + 1}화 · ${c.badge}</p><h1 tabindex="-1" class="text-[28px] font-bold tracking-tight">${c.t}</h1><p class="mb-4 text-lg text-muted">${c.sub}</p>${needsCoach(key) ? `<div class="mb-4">${NOTE}</div>` : ''}
+        <div class="grid grid-cols-2 narrow:grid-cols-1 gap-3">${c.p.map((p, j) => `<img ${panel(key, j + 1)} alt="${j + 1}번째 칸. ${esc(p)}" ${j > 1 ? 'loading="lazy"' : ''} class="w-full h-auto rounded-xl">`).join('')}</div>
+        <div class="mt-5 flex flex-wrap gap-3">${next ? btn('comicTurn', next, `다음 만화: ${COMICS[next].t}`, PRIMARY) : ''}${prev ? btn('comicTurn', prev, `이전 만화: ${COMICS[prev].t}`) : ''}${c.g.map(g => btn('guide', g, `글로 읽기: ${GUIDES[g].t}`)).join('')}${quiz ? btn('guideQuiz', key, `확인 문제 ${quiz}개 풀기`) : ''}</div></div>`;
     },
 
     stories: () => `<ul class="max-w-3xl mx-auto">${STORIES.map(s => `<li class="py-3.5 border-t border-line first:border-t-0 text-lg">${esc(s)}</li>`).join('')}</ul>`,
@@ -152,7 +166,9 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
     },
     tab: k => swap(k === 'cards' ? newCards() : k === 'quiz' ? quizFor('') : { page: k }),
     guide: key => go({ page: 'guide', key }),
-    comic: key => go({ page: 'comic', key }),
+    comicPart: part => swap({ page: 'comics', part }, 0),
+    comic: key => { save('read', key, true); go({ page: 'comic', key }); },
+    comicTurn: key => { save('read', key, true); swap({ page: 'comic', key }); }, // 뒤로는 책장으로
     guideQuiz: key => go(newQuiz(QUIZ.filter(q => q[5] === key), '', key)),
     cardTopic: k => swap(newCards(k, view.left)),
     cardLeft: () => swap(newCards(view.topic, !view.left)),
