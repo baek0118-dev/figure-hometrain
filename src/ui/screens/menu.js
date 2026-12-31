@@ -335,7 +335,7 @@ export function mountMenu(el, { store, repo, today, rebuildPlan, backup, keep, j
     const typing = document.activeElement?.dataset?.ref === 'recipeName' ? document.activeElement : null;
     const caret = typing && [typing.selectionStart, typing.selectionEnd];
     const keepScroll = () => {
-      el.querySelectorAll('[data-ref="cards"]').forEach((c, i) => { c.scrollTop = scrolled[i]?.[0] === c.dataset.view ? scrolled[i][1] : 0; });
+      el.querySelectorAll('[data-ref="cards"]').forEach((c, i) => { const was = scrolled[i]; c.scrollTop = was && was[0] === c.dataset.view ? was[1] : 0; });
       const name = caret && el.querySelector('[data-ref="recipeName"]');
       if (name) { name.focus({ preventScroll: true }); name.setSelectionRange(...caret); }
     };

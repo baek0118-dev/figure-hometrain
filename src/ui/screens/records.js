@@ -3,7 +3,7 @@ import { hm, dateKo } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 
 // 긴 스케이트 자국 두 줄(첫 얼음). 글 뒤에 깔리는 장식 — 첫 화면·기록·메뉴가 같이 쓴다
-export const trailDeco = '<svg class="absolute inset-0 w-full h-full pointer-events-none -z-10 opacity-40" viewBox="0 0 200 140" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="var(--trail)" stroke-width="2.4"><path vector-effect="non-scaling-stroke" d="M-10 150C60 130 90 60 210 -10"/><path vector-effect="non-scaling-stroke" d="M-10 128C50 120 110 70 210 26"/></svg>';
+export const trailDeco = '<svg class="fixed top-0 left-0 w-full h-full pointer-events-none -z-10 opacity-40" viewBox="0 0 200 140" preserveAspectRatio="none" aria-hidden="true" fill="none" stroke="var(--trail)" stroke-width="2.4"><path vector-effect="non-scaling-stroke" d="M-10 150C60 130 90 60 210 -10"/><path vector-effect="non-scaling-stroke" d="M-10 128C50 120 110 70 210 26"/></svg>';
 
 export function recordStats(sessions) {
   const byDate = {};
