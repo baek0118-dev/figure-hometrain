@@ -6,6 +6,7 @@ import { CUES } from './cues.js';
 const QUIET_FACTOR = 0.6;   // 야간 저소음 (아파트)
 const MASTER = 0.9;
 const MUSIC = 0.5;           // 음악은 신호음보다 작게
+const MUSIC_REST = 0.25;     // 쉬는 동안은 절반
 const MUSIC_DUCK = 0.12;     // 신호음이 울리는 동안
 
 export function createAudio({ win = globalThis } = {}) {
@@ -14,6 +15,8 @@ export function createAudio({ win = globalThis } = {}) {
   let music = null;
   let volume = 0.8;
   let quiet = false;
+  let resting = false;
+  let duckEnd = 0;           // 마지막 신호음이 끝나 음악이 돌아오는 시각
   const log = [];            // 디버그·검증용: 재생한 소리 이름
 
   const Ctx = win.AudioContext ?? win.webkitAudioContext;
@@ -43,6 +46,8 @@ export function createAudio({ win = globalThis } = {}) {
     return ctx.state;
   }
 
+  const musicLevel = () => (resting ? MUSIC_REST : MUSIC);
+
   const state = () => (ctx ? ctx.state : 'none');
   const needsUnlock = () => !ctx || ctx.state !== 'running';
 
@@ -66,10 +71,10 @@ export function createAudio({ win = globalThis } = {}) {
       osc.stop(t0 + nt.at + nt.dur + 0.02);
     }
     if (music) {
-      const end = t0 + Math.max(...notes.map(nt => nt.at + nt.dur));
+      duckEnd = t0 + Math.max(...notes.map(nt => nt.at + nt.dur)) + 0.1;
       music.gain.cancelScheduledValues(t0);
       music.gain.setTargetAtTime(MUSIC_DUCK, t0, 0.03);
-      music.gain.setTargetAtTime(MUSIC, end + 0.1, 0.2);
+      music.gain.setTargetAtTime(musicLevel(), duckEnd, 0.2);
     }
     log.push(name);
     if (log.length > 200) log.shift();
@@ -80,13 +85,23 @@ export function createAudio({ win = globalThis } = {}) {
   function attach(el) {
     if (!ctx || music) return;
     music = ctx.createGain();
-    music.gain.value = MUSIC;
+    music.gain.value = musicLevel();
     ctx.createMediaElementSource(el).connect(music).connect(master);
+  }
+
+  // 쉬는 동안 음악을 부드럽게 줄인다. 신호음이 울리는 중이면 끝난 뒤에
+  function setRest(on) {
+    if (resting === on) return;
+    resting = on;
+    if (!music) return;
+    const at = Math.max(ctx.currentTime, duckEnd);
+    music.gain.cancelScheduledValues(at);
+    music.gain.setTargetAtTime(musicLevel(), at, 0.4);
   }
 
   function setVolume(v) { volume = Math.max(0, Math.min(1, v)); applyGain(); }
   function setQuiet(q) { quiet = !!q; applyGain(); }
   const gain = () => (master ? master.gain.value : null);
 
-  return { unlock, state, needsUnlock, play, attach, setVolume, setQuiet, gain, log };
+  return { unlock, state, needsUnlock, play, attach, setRest, setVolume, setQuiet, gain, log };
 }

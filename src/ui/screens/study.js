@@ -129,8 +129,8 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
       const { read } = saved(), n = episodes.filter(k => read[k]).length;
       const book = k => {
         const c = COMICS[k];
-        return `<button data-action="comic" data-arg="${k}" class="book p${c.part}"><span class="spine"><span>${episodes.indexOf(k) + 1}화</span><span>${read[k] ? `읽음 ${icon('check')}` : c.badge}</span></span>
-          <img ${panel(k, c.cover)} alt="" loading="lazy"><b>${c.t}</b><small>${c.sub}</small></button>`;
+        return `<div class="slot"><button data-action="comic" data-arg="${k}" class="book p${c.part}"><span class="spine"><span>${episodes.indexOf(k) + 1}화</span><span>${read[k] ? `읽음 ${icon('check')}` : c.badge}</span></span>
+          <img ${panel(k, c.cover)} alt="" loading="lazy"><b>${c.t}</b><small>${c.sub}</small></button></div>`;
       };
       return `<div class="flex flex-col gap-4">
         ${chips('comicPart', [['', '전체'], ...Object.entries(COMIC_PARTS).map(([i, [, , short]]) => [i, `${i}부 ${short}`])], view.part ?? '')}

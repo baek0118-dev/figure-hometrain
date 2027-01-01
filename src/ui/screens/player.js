@@ -322,6 +322,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     phase = p;
     el.dataset.phase = p;
     onPhase?.(p);
+    audio.setRest(p === 'rest');
     figure?.setTheme(document.body.dataset.theme);
     $('nextT').textContent = PHASE[p].next;
   }
