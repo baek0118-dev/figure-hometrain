@@ -68,7 +68,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     return `<style>${BOARD_CSS}</style>
       <div class="w-full flex flex-wrap items-center justify-center gap-3">
         <div data-ref="board" class="st-rink" aria-label="이번 주 스티커 판">${cells.map(cell).join('')}</div>
-        <div class="flex gap-2">${stickerChoices(session.date, locked ? stored.sticker : null).map(i => { const [name, svg] = STICKERS[i]; return `<button data-action="sticker" data-value="${i}" class="st-pick" aria-label="${name} 스티커" ${locked ? 'disabled' : ''}>${svg}</button>`; }).join('')}</div>
+        <div class="flex flex-wrap justify-center gap-2">${stickerChoices(session.date, locked ? stored.sticker : null).map(i => { const [name, svg] = STICKERS[i]; return `<button data-action="sticker" data-value="${i}" class="st-pick" aria-label="${name} 스티커" ${locked ? 'disabled' : ''}>${svg}</button>`; }).join('')}</div>
       </div>
       <div class="text-base font-semibold text-muted -mt-5 short:-mt-2" aria-live="polite">${stickerMsg || (locked ? '이번 운동 스티커를 붙였어!' : '스티커 하나를 빙판으로 끌어 붙여 봐')}</div>`;
   }
@@ -110,7 +110,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     }
     el.innerHTML = `
       <div class="fixed inset-0 z-50 flex items-center justify-center p-3" style="background:color-mix(in srgb, var(--text) 30%, transparent)">
-        <div class="relative w-[1060px] max-w-[96vw] min-h-[600px] portrait:min-h-0 short:min-h-0 max-h-[96%] overflow-y-auto rounded-[36px] bg-surface shadow-2xl p-10 portrait:p-5 portrait:pt-20 short:p-4 short:pt-4 flex flex-col items-center justify-center gap-8 short:gap-3 text-center">
+        <div class="relative w-[1060px] max-w-[96vw] min-h-[600px] portrait:min-h-0 short:min-h-0 max-h-[96%] overflow-y-auto rounded-[36px] bg-surface shadow-2xl p-10 portrait:p-5 portrait:pt-20 short:p-4 short:pt-4 flex flex-col items-center justify-center gap-8 short:gap-3 text-center" style="justify-content: safe center">
           ${step > 1 ? backBtn('back', 'absolute left-6 top-6 short:left-3 short:top-3') : ''}
           ${body}
         </div>

@@ -1,17 +1,20 @@
-// 스티커 판 — 설계 2026-12-28: 세션의 sticker(0~11) 칸을 이번 주(월~일) 것만 늘어놓은 것. 따로 저장하지 않는다.
+// 스티커 판 — 설계 2026-12-28: 세션의 sticker(0~20) 칸을 이번 주(월~일) 것만 늘어놓은 것. 따로 저장하지 않는다.
 import { weekStartOf } from './load.js';
 import { addDays, daysBetween, weekday } from './dates.js';
 
 export const STICKER_CELLS = 7;
-export const hasSticker = s => Number.isInteger(s?.sticker) && s.sticker >= 0 && s.sticker <= 11;
+const STICKER_COUNT = 21; // ui/stickers.js 의 그림 수 — 시험이 맞춰 본다
+const HEART = 3;
+const OTHERS = Array.from({ length: STICKER_COUNT }, (_, i) => i).filter(i => i !== HEART);
+export const hasSticker = s => Number.isInteger(s?.sticker) && s.sticker >= 0 && s.sticker < STICKER_COUNT;
 
-// 한 주에 3개, 4주에 12개 한 바퀴. 기준 월요일 주가 0·1·2
+// 하트는 매주(2027-01-01 아이 요청), 나머지 20개는 5개씩 4주에 한 바퀴. 기준 월요일 주가 첫 5개
 export function weekStickers(date) {
   const w = daysBetween('2026-12-28', weekStartOf(date)) / 7;
-  const first = (((w % 4) + 4) % 4) * 3;
-  return [first, first + 1, first + 2];
+  const at = (((w % 4) + 4) % 4) * 5;
+  return [HEART, ...OTHERS.slice(at, at + 5)];
 }
-// 고르기 목록: 그 주 3개 + 이미 고른 그림
+// 고르기 목록: 그 주 그림 + 이미 고른 그림
 export function stickerChoices(date, picked) {
   const week = weekStickers(date);
   return picked == null || week.includes(picked) ? week : [...week, picked];

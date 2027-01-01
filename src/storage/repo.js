@@ -151,7 +151,7 @@ export function createRepo(store, { now = () => Date.now(), onWrite = () => {} }
     if (kept) next.old = kept; else delete next.old;
     return store.set('days', { ...days(), [date]: next }, { backup: true });
   }
-  // pick: 아이가 고른 도장 그림(0~11). 없으면 그림은 그대로 둔다
+  // pick: 아이가 고른 도장 그림(0~20). 없으면 그림은 그대로 둔다
   function stampDay(date, pick = null) {
     const target = pick == null ? null : stampSession(sessions(), date)?.id;
     return writeSessions(sessions().map(s => {
