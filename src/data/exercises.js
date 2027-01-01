@@ -88,6 +88,22 @@ const CAR = [
   ex({ id: 'K06', name: '배로 천천히 숨쉬기', category: 'car', mode: 'timed', poseId: 'carBreathe',
     checkpoints: ['안전벨트는 맨 채로', '코로 4초 들이쉬기', '입으로 6초 내쉬기'], caution: CAR_CAUTION, levels: [L(3, 60, 5)] }),
 ];
+// 주차장에 차를 세운 뒤에만(parked): 벨트를 풀어야 할 수 있는 늘이기. 첫 줄 안내는 꼭 둔다(caution 은 화면에 안 나온다)
+const PARKED_CAUTION = '차가 완전히 멈춘 뒤에만, 반동 없이, 아프면 바로 멈추기';
+const PARKED = [
+  ex({ id: 'K07', name: '한 다리 펴고 숙이기', poseId: 'parkHam', mode: 'hold', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '한 다리 펴고 발끝은 위로', '등을 펴고 살짝 숙이기'], levels: [L(2, 25, 10)] }),
+  ex({ id: 'K08', name: '발목 올려 엉덩이 늘이기', poseId: 'parkFigure4', mode: 'hold', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '발목을 반대쪽 무릎 위에', '등을 펴고 살짝 숙이기'], levels: [L(2, 25, 10)] }),
+  ex({ id: 'K09', name: '무릎 안아 당기기', poseId: 'parkKneeHug', mode: 'hold', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '두 손으로 정강이 안기', '무릎을 가슴 쪽으로'], levels: [L(2, 25, 10)] }),
+  ex({ id: 'K10', name: '몸통 옆으로 돌리기', poseId: 'parkTwist', mode: 'hold', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '반대쪽 손을 무릎에', '숨 내쉬며 뒤돌아보기'], levels: [L(2, 25, 10)] }),
+  ex({ id: 'K11', name: '몸 숙여 등 늘이기', poseId: 'parkFold', mode: 'hold',
+    checkpoints: ['주차한 뒤 벨트 풀고', '배를 허벅지 쪽으로', '고개와 어깨 힘 빼기'], levels: [L(4, 25, 15)] }),
+  ex({ id: 'K12', name: '종아리 주무르기', poseId: 'parkCalf', mode: 'timed', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '발목을 반대쪽 무릎 위에', '종아리를 살살 주무르기'], levels: [L(2, 30, 10)] }),
+].map(e => ({ ...e, category: 'car', parked: true, caution: PARKED_CAUTION }));
 const JUMP = [
   ex({ id: 'J01', name: '스쿼트 점프', category: 'jump', elements: JUMPS, mode: 'reps', impact: true, contactsPerRep: 1, quiet: false,
     places: ALL, poseId: 'squatJump', secPerRep: 3,
@@ -256,7 +272,7 @@ const FLEX = [
     levels: [L(2, 20, 15), L(2, 25, 15), L(3, 25, 15), L(3, 30, 15), L(4, 30, 15)] }),
 ];
 
-export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...CAR, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
+export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...CAR, ...PARKED, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
 
 const INDEX = new Map(EXERCISES.map(e => [e.id, e]));
 export const byId = id => INDEX.get(id);

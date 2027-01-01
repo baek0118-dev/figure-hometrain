@@ -1,5 +1,5 @@
 // 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 걸을 때 흘러가는 바닥.
-// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·walk 를 보고 놓는다. 길이는 m.
+// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·unbelted·walk 를 보고 놓는다. 길이는 m.
 import * as THREE from 'three';
 import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
 
@@ -116,7 +116,8 @@ export function createProps(scene, floor) {
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), edge = Math.min(1, (0.92 - Math.hypot(x, z)) / 0.12); p.setY(i, -bedDip(depth, Math.hypot(x - cx, z - cz), 0.92) * Math.max(0, edge) - 0.004); }
       p.needsUpdate = true; made.tramp.getObjectByName('bed').geometry.computeVertexNormals();
     }
-    if (cur.seat) { // 어깨띠는 가슴을, 허리띠는 골반을 따라감
+    if (cur.seat) made.seat.userData.belts.forEach(m => { m.visible = !cur.unbelted; });
+    if (cur.seat && !cur.unbelted) { // 어깨띠는 가슴을, 허리띠는 골반을 따라감
       const on = (bone, list) => list.map(([x, y, z, nx, ny, nz]) => { const b = root.getObjectByName(bone); return [b.localToWorld(new THREE.Vector3(x, y, z)), new THREE.Vector3(nx, ny, nz).transformDirection(b.matrixWorld)]; });
       const belts = [[...on('chest', SASH), ...on('pel', SASH_LOW)], on('pel', LAP)];
       made.seat.userData.belts.forEach((m, i) => { m.geometry.dispose(); m.geometry = ribbon(belts[i], 0.034); });

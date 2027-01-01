@@ -6,17 +6,18 @@ import { buildRulePlan, candidatesFor, makeItem, summarize } from './planner.js'
 import { addItem } from './cart.js';
 import { daysBetween } from './dates.js';
 
-// id 는 동작의 category 와 같다
+// id 는 동작의 category 와 같다. carParked 만 car 가운데 주차한 뒤에 하는 것
 export const GROUPS = [
   { id: 'warmup', name: '훈련 전 몸풀기' },
   { id: 'jump', name: '점프' },
   { id: 'spin', name: '스핀과 몸통 힘' },
   { id: 'balance', name: '균형' },
   { id: 'flex', name: '유연성' },
-  { id: 'car', name: '차 안 회복' },
+  { id: 'car', name: '차 안 회복 · 벨트 매고' },
+  { id: 'carParked', name: '차 안 회복 · 주차하고' },
 ];
-const REST_GROUPS = ['flex', 'car'];
-const ICE_GROUPS = ['warmup', 'balance', 'flex', 'car'];
+const REST_GROUPS = ['flex', 'car', 'carParked'];
+const ICE_GROUPS = ['warmup', 'balance', 'flex', 'car', 'carParked'];
 const WARM = ['W01', 'W04'];             // 점프 앞 짧은 몸풀기: 어느 장소에서나 됨
 const WARM_KINDS = 2, WARM_MS = 60 * 60 * 1000;
 const MIN_SEC = 170, MAX_SEC = 300, MAX_SETS = 5;
@@ -92,7 +93,7 @@ export function buildSingles(args) {
 
   const show = base.restDay ? REST_GROUPS : base.iceDay ? ICE_GROUPS : GROUPS.map(g => g.id);
   const groups = GROUPS.filter(g => show.includes(g.id)).map(g => {
-    const list = g.id === 'car' ? EXERCISES.filter(e => e.category === 'car' && !hidden.includes(e.id))
+    const list = g.id.startsWith('car') ? EXERCISES.filter(e => e.category === 'car' && !!e.parked === (g.id === 'carParked') && !hidden.includes(e.id))
       : candidatesFor(g.id, { places, quiet, hidden, gymJump: !!settings.gymJump, date });
     const items = list.flatMap(ex => {
       const { plan, error } = planFrom(base, args, ex.id);

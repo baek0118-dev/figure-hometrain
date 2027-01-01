@@ -229,6 +229,13 @@ export const POSES = {
   carReach: A([CAR({ torso: 0, head: 8, armR: [80, 92], armL: [78, 90] })], 1600, { props: ['seat'] }),
   carNeck: A([F({ ...CAR_FRONT, head: 26 }), F({ ...CAR_FRONT, head: 29 })], 2000, { props: ['seat'] }),
   carBreathe: A([CAR({ armR: [-12, 82], armL: [-14, 80] }), CAR({ torso: -11, armR: [-14, 80], armL: [-16, 78] })], 4500, { props: ['seat'] }),
+  // 주차한 뒤: 벨트를 풀고 (옆모습, 몸통 돌리기만 앞모습)
+  parkHam: A([CAR({ torso: 24, head: 14, legR: [66, 64, 160], armR: [40, 58], armL: [30, 50] }), CAR({ torso: 30, head: 18, legR: [66, 64, 160], armR: [44, 60], armL: [34, 54] })], 2000, { props: ['seat'] }),
+  parkFigure4: A([CAR({ torso: 12, head: 8, legR: [112, 70, 120], armR: [35, 75], armL: [30, 70] }), CAR({ torso: 20, head: 12, legR: [112, 70, 120], armR: [38, 72], armL: [32, 68] })], 2000, { props: ['seat'] }),
+  parkKneeHug: A([CAR({ legR: [138, 8, 95], armR: [60, 105], armL: [58, 102] }), CAR({ legR: [144, 12, 95], armR: [62, 110], armL: [60, 106] })], 2000, { props: ['seat'] }),
+  parkTwist: A([F({ ...CAR_FRONT, head: -6, armR: [38, 8], armL: [-8, 62] }), F({ ...CAR_FRONT, head: -12, armR: [44, 10], armL: [-4, 68] })], 2000, { props: ['seat'] }),
+  parkFold: A([CAR({ torso: 62, head: 84, armR: [20, 10], armL: [16, 6] }), CAR({ torso: 68, head: 92, armR: [18, 8], armL: [14, 4] })], 2000, { props: ['seat'] }),
+  parkCalf: A([CAR({ torso: 8, head: 12, legR: [112, 70, 120], armR: [30, 84], armL: [26, 80] }), CAR({ torso: 8, head: 12, legR: [112, 70, 120], armR: [40, 72], armL: [36, 68] })], 900, { props: ['seat'] }),
 };
 
 export const framesOf = p => (p.frames ? p.frames : [p]);

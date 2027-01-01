@@ -36,6 +36,13 @@ const MOVES = {
   carReach: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 45, elev: 12, tall: 0.86, mid: 0.48, seat: true },
   carNeck: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 12, elev: 6, tall: 0.86, mid: 0.5, side: 'R', seat: true },
   carBreathe: { from: 0, to: 10, hold: [0, 10], rest: 0, view: 28, elev: 8, tall: 0.86, mid: 0.48, seat: true },
+  // 주차한 뒤(안전벨트를 풀고): 같은 도구로 만듦
+  parkHam: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -62, elev: 10, tall: 0.9, mid: 0.42, side: 'R', seat: true, unbelted: true },
+  parkFigure4: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -30, elev: 14, tall: 0.9, mid: 0.46, side: 'R', seat: true, unbelted: true },
+  parkKneeHug: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -40, elev: 8, tall: 0.9, mid: 0.46, side: 'R', seat: true, unbelted: true },
+  parkTwist: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -18, elev: 10, tall: 0.9, mid: 0.48, side: 'R', seat: true, unbelted: true },
+  parkFold: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 62, elev: 8, tall: 0.9, mid: 0.42, seat: true, unbelted: true },
+  parkCalf: { from: 0, to: 4, hold: [0, 4], rest: 0, view: -30, elev: 14, tall: 0.9, mid: 0.46, side: 'R', seat: true, unbelted: true },
   shoulderStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 18, elev: 6, tall: 1.02, mid: 0.8, side: 'R' },
   sideBend: { from: 0, to: 8, hold: [2, 8], rest: 0, view: 8, elev: 6, tall: 1.16, mid: 0.88, side: 'R' },
   hollow: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 68, elev: 8, tall: 0.96, mid: 0.24 },
