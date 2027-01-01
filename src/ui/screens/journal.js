@@ -4,7 +4,7 @@ import { esc, hm } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { weekday } from '../../domain/dates.js';
 import { iceMinutesOn } from '../../domain/schedule.js';
-import { stampPick } from '../../domain/sticker.js';
+import { stampPick, stickerChoices } from '../../domain/sticker.js';
 import { STICKERS } from '../stickers.js';
 import { MEMO_MAX } from '../../storage/repo.js';
 
@@ -46,6 +46,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
     const plan = plannedIce(date, repo.settings());
     const planned = !touched.iceMin && saved?.iceMin == null ? plan : 0;
     cur = { date, note: note ?? '', memo, iceMin: (touched.iceMin ? draft : saved)?.iceMin ?? planned, plan, planned: planned > 0, touched, at, isDraft: !!draft, pick: stampPick(repo.sessions(), date), onClose };
+    cur.choices = stickerChoices(date, cur.pick); // 여는 때 정함 — 다시 그려도 목록이 안 줄게
     error = ''; draftLost = false; warned = false;
     render();
   }
@@ -92,7 +93,7 @@ export function mountJournal(el, { repo, local, today, isAdmin = () => false }) 
           <div class="flex flex-wrap items-center gap-3"><div class="text-lg font-semibold flex-1 min-w-0 narrow:basis-full">빙상 연습${guessing() ? `<div data-ref="guess" class="text-base short:text-sm font-normal text-muted">${admin ? '시간표대로 채운 시간이에요. 다르면 고쳐 주세요' : '시간표대로 채웠어. 다르면 고쳐 줘'}</div>` : ''}</div>
             ${step(-30, 'minus', '30분 빼기')}<div class="w-36 text-center text-2xl short:text-xl font-bold nums whitespace-nowrap"><span data-ref="ice">${hm(cur.iceMin)}</span></div>${step(30, 'plus', '30분 더하기')}</div>
           ${!admin && needsStamp(cur.date) ? `<div class="flex flex-wrap items-center gap-3"><div class="text-lg short:text-base font-semibold flex-1 min-w-0 narrow:basis-full">어떤 도장을 찍을까?</div>
-            <div class="flex gap-2">${STICKERS.map(([name, svg], i) => `<button data-action="jstamp" data-value="${i}" aria-pressed="${cur.pick === i}" aria-label="${name} 도장" class="jstamp w-16 h-16 short:w-12 short:h-12 p-1 rounded-full">${svg}</button>`).join('')}</div></div>` : ''}
+            <div class="flex gap-2">${cur.choices.map(i => { const [name, svg] = STICKERS[i]; return `<button data-action="jstamp" data-value="${i}" aria-pressed="${cur.pick === i}" aria-label="${name} 도장" class="jstamp w-16 h-16 short:w-12 short:h-12 p-1 rounded-full">${svg}</button>`; }).join('')}</div></div>` : ''}
           ${error ? `<div class="text-lg font-semibold text-[color:var(--prep)]">${esc(error)}</div>` : ''}
           <div class="flex gap-3">
             ${!admin && needsStamp(cur.date) ? `<button data-action="jpaper" class="h-16 short:h-12 px-5 rounded-2xl text-lg short:text-base font-semibold bg-surface2 whitespace-nowrap">노트에 썼어요</button>` : ''}

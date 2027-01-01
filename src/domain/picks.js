@@ -25,9 +25,12 @@ export function buildPicks(args, base = buildRulePlan(args), ai = null) {
 // prev = 지금 고른 카드 { id, source, plan, removed }. 카드 내용이 그대로면 아이가 바꾼 메뉴를 지킴
 export function choosePick(picks, prev = {}) {
   const card = picks.find(p => p.id === prev.id) ?? picks[0];
-  const source = stableJson(card.plan);
+  // 남은 횟수·한 운동은 운동하면 바뀐다 — 비교에서 빼야 아이가 바꾼 순서가 남는다
+  const { contactLimit, done, ...shape } = card.plan;
+  const source = stableJson(shape);
   const same = card.id === prev.id && source === prev.source;
-  return { id: card.id, source, plan: same ? prev.plan : card.plan, removed: same ? prev.removed : [] };
+  const stale = same && (prev.plan.contactLimit !== contactLimit || String(prev.plan.done) !== String(done));
+  return { id: card.id, source, plan: !same ? card.plan : stale ? { ...prev.plan, contactLimit, done } : prev.plan, removed: same ? prev.removed : [] };
 }
 
 // 첫 화면에 보일 오늘 메뉴. now = 지금 { pick, plan, removed }. 레시피를 못 하는 날은 추천으로 돌아감

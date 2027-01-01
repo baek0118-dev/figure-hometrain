@@ -4,6 +4,7 @@ import { byId } from '../../data/exercises.js';
 import { POSES, framesOf, propsOf } from '../../data/poses.js';
 import { VIEW } from '../../domain/kinematics.js';
 import { compileSession, sideNow } from '../../domain/timeline.js';
+import { remaining, resumeLeft, cutContacts, spentRun, mergeRun, keepMarks, settleRun } from '../../domain/resume.js';
 import { createTimer } from '../../engine/timer.js';
 import { cueFor } from '../../engine/cues.js';
 import { STICKMAN_CSS, poseSvg } from '../components/stickman.js';
@@ -97,8 +98,9 @@ const LAYOUT_CSS = `
 // 두 기기가 같은 날 만든 기록이 같은 번호가 되지 않게
 const randomTail = () => Math.random().toString(36).slice(2, 8);
 
-export function mountPlayer(el, { store, repo, audio, wake, media, today, speed = 1, onFinish, onPhase, music, voice }) {
+export function mountPlayer(el, { store, repo, local, audio, wake, media, today, speed = 1, onFinish, onPhase, music, voice }) {
   let timer = null, steps = [], ticker = null, session = null, figure = null;
+  let run = null, map = [], jumps = {}; // run = 이번에 시작할 때의 기기 기록(null 이면 이어하기를 안 적음)
   let lastShownSec = null, lastStep = null, phase = null, videoUrl = null, bannerUntil = 0;
   let clipToken = 0, clipOn = false, clipTrim = {}; // clipOn = 캐릭터 대신 편집 영상을 보는 중
   let held = false; // '좀 더 쉬기'로 쉬는 시간을 멈춰 둠 (멈춤 화면은 안 띄운다)
@@ -406,8 +408,20 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     for (const ev of events) {
       const cue = cueFor(ev, settings);
       if (cue) audio.play(cue);
+      // 점프는 끝내기 전에 꺼져도 다시 뛰지 않게 시작한 것부터 적는다
+      const s = ev.type === 'stepStart' ? ev.step : null;
+      if (run && s?.kind === 'work' && s.side !== 'R' && byId(s.exerciseId)?.category === 'jump') {
+        jumps[map[s.itemIndex]] = (jumps[map[s.itemIndex]] ?? 0) + 1;
+        saveRun();
+      }
+      if (ev.type === 'setComplete') saveRun();
       if (ev.type === 'done') finish('completed');
     }
+  }
+
+  function saveRun() {
+    if (!run) return;
+    local.set('run', { ...run, session: { ...mergeRun(run, timer.results(), map, speed), endedAt: Date.now() }, jumpStarted: jumps });
   }
 
   function loop() {
@@ -433,6 +447,7 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
 
   function collectResults() {
     const res = timer.results();
+    if (run) { session = mergeRun(run, res, map, speed); return; }
     session.results = res.map(r => ({ exerciseId: r.exerciseId, setsDone: r.setsDone, setsPlanned: r.setsPlanned, activeSec: Math.round(r.activeSec) }));
     session.activeSec = Math.round(res.reduce((s, r) => s + r.activeSec, 0) / speed);
   }
@@ -442,6 +457,10 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     collectResults();
     session.status = status;
     session.endedAt = Date.now();
+    if (run) {
+      session = keepMarks(repo.sessions().find(s => s.id === session.id), session);
+      local.set('run', { ...run, session, jumpStarted: jumps });
+    }
     clearInterval(ticker);
     timer = null;
     figure?.stop();
@@ -450,13 +469,45 @@ export function mountPlayer(el, { store, repo, audio, wake, media, today, speed 
     dropClip();
     wake.release();
     // 하나짜리를 눌러만 보고 나온 것은 기록이 아니다
-    if (session.source !== 'single' || session.results.some(r => r.setsDone > 0)) repo.saveSession(session);
+    const saved = session.source !== 'single' || session.results.some(r => r.setsDone > 0) ? repo.saveSession(session) : null;
+    // 저장이 실패하면 run 을 남겨 다음에 다시 저장
+    const ended = { ...run, session, jumpStarted: jumps };
+    if (run && saved?.ok && (status === 'completed' || !remaining(ended))) {
+      const spent = spentRun(ended);
+      if (spent) local.set('run', spent); else local.remove('run');
+    }
+    run = null;
     onFinish(session);
   }
 
-  async function begin(plan) {
-    steps = compileSession(plan.items);
-    session = buildSession(plan);
+  // resume: plan 은 지금 조건으로 다시 짠 것 — 안전 한도만 거기서 읽고, 운동은 기기의 run 에서
+  async function begin(plan, { resume } = {}) {
+    const ground = !(plan.restDay || plan.iceDay || plan.tooLate || plan.stretchOnly || plan.fullRest);
+    let items = plan.items;
+    run = null;
+    if (resume) {
+      const old = local.get('run');
+      if (old && old.date !== today()) settleRun(local, repo, today());
+      const left = ground && old?.date === today() && resumeLeft(old, plan, { settings: repo.settings(), sessions: repo.sessions() });
+      if (!left) return false;
+      ({ items, map } = left);
+      run = old;
+      session = old.session;
+      jumps = { ...old.jumpStarted };
+    } else {
+      // 전 run 을 저장하지 못하면 덮어쓰지 않는다
+      const track = !!local && ground && plan.source !== 'single' && settleRun(local, repo, today()).ok;
+      session = buildSession(plan);
+      if (track) {
+        const cut = cutContacts(local.get('run'), session.date); // 덮어쓰는 run 의 끊긴 점프는 이어서 센다
+        const { items: planned, places, mode, source, quiet, slots } = plan;
+        run = { date: session.date, plan: { items: planned, places, mode, source, quiet, slots }, session, jumpStarted: {}, ...(cut && { cut }) };
+        map = planned.map((_, i) => i);
+        jumps = {};
+        local.set('run', run);
+      }
+    }
+    steps = compileSession(items);
     lastStep = null; figKey = ''; stripKey = ''; slow = false;
     figure ??= createFigure($('visual'), { onFallback: () => {
       banner('이 기기에서는 3D 대신 막대 그림으로 보여 줄게요');

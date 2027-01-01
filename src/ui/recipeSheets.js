@@ -17,7 +17,7 @@ const exName = id => byId(id)?.name ?? '지금은 없는 동작';
 const row = (name, sub, buttons) => `<div class="min-h-[72px] shrink-0 rounded-2xl bg-surface2 px-4 py-2 flex flex-wrap items-center gap-2">
       <div class="grow basis-40 min-w-0"><div class="text-xl font-semibold truncate">${esc(name)}</div>${sub ? `<div class="text-base text-muted nums">${sub}</div>` : ''}</div>${buttons}</div>`;
 
-export function createRecipeSheets({ repo, store, today, sheetFrame, flash, rebuildPlan }) {
+export function createRecipeSheets({ repo, store, today, sheetFrame, flash, rebuildPlan, todayButton = () => '' }) {
   let draft = null; // { id, name, items, cat, was, ask: null | 'leave' | 'off' }
 
   const start = r => {
@@ -30,7 +30,7 @@ export function createRecipeSheets({ repo, store, today, sheetFrame, flash, rebu
           ${liveRecipes(repo.recipes()).map(r => row(r.name, `동작 ${r.items.length}개`, `
             <button data-action="recipeEdit" data-id="${esc(r.id)}" aria-label="${esc(r.name)} 고치기" class="${btn} bg-surface">${icon('edit')}고치기</button>
             <button data-action="pick" data-pick="recipe-${esc(r.id)}" aria-label="${esc(r.name)} 이걸로 하기" class="${btn} bg-accent text-onphase">이걸로 하기</button>`)).join('') || '<div class="text-xl font-semibold text-muted p-2">좋아하는 동작을 모아 봐</div>'}
-          <button data-action="recipeNew" class="${btn} mt-2 bg-ink text-bg">${icon('plus')}새로 만들기</button>`);
+          <button data-action="recipeNew" class="${btn} mt-2 bg-ink text-bg">${icon('plus')}새로 만들기</button>${todayButton()}`);
 
   function editor() {
     const d = draft;

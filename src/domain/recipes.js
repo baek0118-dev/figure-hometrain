@@ -37,21 +37,23 @@ function assemble(base, main) {
   return summarize({ ...base, slots, items: rest });
 }
 
-export function applyRecipe(base, recipe, { settings = {}, progress } = {}) {
+export function applyRecipe(base, recipe, { settings = {}, progress, lineProgress } = {}) {
   if (!base.slots.length) return { plan: null, skipped: [] };
   const usable = new Set(CATEGORIES.flatMap(c => candidatesFor(c, {
     places: base.places, quiet: base.quiet, hidden: settings.hidden, gymJump: !!settings.gymJump, date: base.date,
   })).map(ex => ex.id));
   const once = new Set(base.items.filter(i => i.block === 'main' && base.slots[i.slot]?.once).map(i => i.exerciseId));
   const skipped = [];
-  let plan = assemble(base, []), main = [];
+  // 줄은 하루 한도로 (planner 와 같이). 남은 횟수는 '시작' 때 거른다
+  const room = { ...base, contactLimit: base.dayContacts ?? base.contactLimit, done: [] };
+  let plan = assemble(room, []), main = [];
   for (const [n, id] of recipe.items.entries()) {
     if (!usable.has(id)) { skipped.push({ id, reason: 'cannot' }); continue; }
-    const added = addItem(plan, id, { progress });
+    const added = addItem(plan, id, { progress: lineProgress ?? progress });
     if (added.error) { skipped.push({ id, reason: added.error === 'noImpact' ? 'noImpact' : 'cannot' }); continue; }
     const item = added.plan.items.find(i => i.block === 'main' && i.exerciseId === id);
     if (once.has(id)) item.sets = 1; // 런스루는 한 번만
-    const next = assemble(base, [...main, item]);
+    const next = assemble(room, [...main, item]);
     if (next.mainSec > base.mainRange[1] || next.totalSec > MAX_TOTAL_SEC) {
       skipped.push(...recipe.items.slice(n).map(x => ({ id: x, reason: 'time' })));
       break;
@@ -59,7 +61,7 @@ export function applyRecipe(base, recipe, { settings = {}, progress } = {}) {
     main = [...main, item];
     plan = next;
   }
-  return { plan: main.length ? plan : null, skipped };
+  return { plan: main.length ? { ...plan, contactLimit: base.contactLimit, done: base.done } : null, skipped };
 }
 
 export function skippedText(skipped) {

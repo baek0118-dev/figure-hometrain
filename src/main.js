@@ -2,7 +2,7 @@
 import { createStore } from './app/store.js';
 import { createBackup } from './app/backup.js';
 import { createLocalStore } from './storage/local.js';
-import { createRepo } from './storage/repo.js';
+import { createRepo, replayProgress } from './storage/repo.js';
 import { createAudio } from './engine/audio.js';
 import { createWakeLock } from './engine/wakelock.js';
 import { createMusic } from './engine/music.js';
@@ -10,7 +10,9 @@ import { createVoice } from './engine/voice.js';
 import { autoTheme, themeFor, clockOf, isQuietTime } from './domain/modes.js';
 import { localDate } from './domain/dates.js';
 import { buildRulePlan, planKeyOf } from './domain/planner.js';
-import { buildSingles, singlePlan, toEvaluate, didTarget } from './domain/single.js';
+import { buildSingles, singlePlan, lateBlocked, toEvaluate, didTarget } from './domain/single.js';
+import { settleRun, cutContacts } from './domain/resume.js';
+import { loadSwaps, applySwaps } from './domain/swaps.js';
 import { todayMenu } from './domain/picks.js';
 import { liveRecipes } from './domain/recipes.js';
 import { createBack, parentOf, cameFrom } from './ui/back.js';
@@ -129,7 +131,16 @@ store.subscribe((st, prev) => {
 
 // 소리가 끊겼으면(화면 잠금 뒤 등) 다음 터치에서 다시 켬
 document.addEventListener('pointerdown', () => { if (store.get().screen !== 'start' && audio.needsUnlock()) audio.unlock(); }, { capture: true });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { applyTheme(); syncIfVisible(); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (!player.isRunning()) {
+    settleRun(local, repo, today());
+    // 앱을 켜 둔 채 날짜가 바뀌었으면 어제 줄을 두지 않는다
+    const { plan } = store.get();
+    if (plan && plan.date !== today()) rebuildPlan();
+  }
+  applyTheme(); syncIfVisible();
+});
 
 const planArgs = () => {
   const { places, short, restStretch } = store.get();
@@ -139,17 +150,19 @@ const planArgs = () => {
     quiet: isQuietTime(clockOf(nowDate()), places, settings),
     history: repo.sessions(), progress: repo.progress(), settings,
     maxTotalSec: short ?? null, restStretch, now: nowDate().getTime(),
+    cutContacts: cutContacts(local.get('run'), today()), // 하나만 하기의 착지 한도용
+    lineProgress: replayProgress(repo.sessions().filter(s => s.date !== today())), // 줄은 오늘 평가 전 진도로
   };
 };
 
 // 오늘의 메뉴 (규칙 추천). 시간은 메뉴 길이를 자동으로 바꾸지 않고, 엄마가 고른 '짧게'만 반영.
 function rebuildPlan() {
-  // '스트레칭만'·안내 닫기는 그날만 (앱을 켜 둔 채 날짜가 바뀌면 지움)
+  // '스트레칭만'·오늘 길이·안내 닫기는 그날만 (앱을 켜 둔 채 날짜가 바뀌면 지움)
   if (store.get().flagsDate !== today()) {
     // 일요일 점검에서 정한 오늘 장소를 미리 고름 (메뉴에서 바꿀 수 있음)
     const planned = repo.settings().weeks?.[weekStartOf(today())]?.days?.[today()];
     const saved = local.get('pick'); // 고른 추천 카드도 그날만
-    store.set({ pick: saved?.date === today() ? { id: saved.id } : null, flagsDate: today(), restStretch: false, restDismissed: false, loadDismissed: false, iceDismissed: false,
+    store.set({ pick: saved?.date === today() ? { id: saved.id } : null, flagsDate: today(), restStretch: false, short: null, restDismissed: false, loadDismissed: false, iceDismissed: false,
       weather: null, weatherDismissed: false, ...(planned ? { places: [planned.place] } : {}) });
   }
   syncWeather();
@@ -161,6 +174,7 @@ function rebuildPlan() {
   const now = store.get();
   // 다른 기기 기록이 들어와 다시 짜도 내용이 같으면 옮긴 순서를 그대로 둠
   const menuNow = todayMenu(args, plan, aiPlan, repo.recipes(), now);
+  menuNow.plan = applySwaps(menuNow.plan, loadSwaps(local, args.date), args); // 오늘 바꾼 운동은 다시 짜도 그대로(못 하게 된 것만 추천으로)
   // 레시피를 못 하게 되어 추천으로 돌아갔으면 새로고침 뒤에도 추천
   if (now.pick?.id?.startsWith('recipe-') && menuNow.pick.id !== now.pick.id) local.set('pick', { date: today(), id: menuNow.pick.id });
   store.set({ ...menuNow, singles: buildSingles(args) });
@@ -189,7 +203,7 @@ mountStart(screens.start, {
   onStart: async () => {
     await audio.unlock();
     rebuildPlan();
-    store.set({ screen: 'records' });
+    store.set({ screen: 'menu' });
   },
 });
 mountRecords(screens.records, { store, repo, leave: () => leaveScreen() });
@@ -220,7 +234,7 @@ const evaluate = mountEvaluate(document.getElementById('modal'), {
 
 const player = mountPlayer(screens.player, {
   onPhase: p => { playPhase = p; applyTheme(); },
-  store, repo, audio, wake, media, today, speed, music,
+  store, repo, local, audio, wake, media, today, speed, music,
   voice: { start: onNext => { if (local.get('voiceNext')) voice.start(onNext); }, stop: () => voice.stop() },
   onFinish: session => {
     store.set({ lastSession: session, screen: 'menu' });
@@ -232,10 +246,12 @@ const player = mountPlayer(screens.player, {
 });
 
 const menu = mountMenu(screens.menu, {
-  store, repo, today, rebuildPlan, backup, keep, journal, review, opinions, songs, home,
+  store, repo, today, local, planArgs, rebuildPlan, backup, keep, journal, review, opinions, songs, home,
   onSingle: id => {
+    rebuildPlan();
+    if (lateBlocked(store.get().plan, id)) return 'late';
     const { plan, error } = singlePlan(planArgs(), id); // 누른 순간의 장소·시간·남은 점프로 다시 짬
-    if (error) { rebuildPlan(); return error; }
+    if (error) return error;
     store.set({ screen: 'player' });
     player.begin(plan);
   },
@@ -252,9 +268,17 @@ const menu = mountMenu(screens.menu, {
       plannedFor = planKey();
     }
   },
-  onStart: () => {
+  onStart: plan => {
     store.set({ screen: 'player' });
-    player.begin(store.get().plan);
+    player.begin(plan);
+  },
+  onResume: async () => {
+    rebuildPlan(); // 누른 순간의 안전 규칙으로 다시 확인
+    const { plan } = store.get();
+    if (plan.tooLate || plan.stretchOnly || plan.restDay || plan.iceDay || plan.fullRest) return false;
+    store.set({ screen: 'player' });
+    if (await player.begin(plan, { resume: true }) === false) { store.set({ screen: 'menu' }); return false; }
+    return true;
   },
 });
 
@@ -269,6 +293,7 @@ store.subscribe((st, prev) => { if (st.syncTick !== prev.syncTick) evaluate.refr
 const drainAi = () => coach.drain().then(() => { if (store.get().plan) rebuildPlan(); }).catch(() => {});
 window.addEventListener('online', drainAi);
 setTimeout(drainAi, 1500);
+settleRun(local, repo, today()); // 앱이 꺼져 저장 못 한 운동
 window.addEventListener('online', syncIfVisible);
 setInterval(syncIfVisible, 60000);
 if (store.get().screen === 'family') family.render();

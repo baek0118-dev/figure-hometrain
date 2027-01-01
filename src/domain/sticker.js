@@ -1,8 +1,21 @@
-// 스티커 판 — 설계 2026-12-28: 세션의 sticker(0~3) 칸을 이번 주(월~일) 것만 늘어놓은 것. 따로 저장하지 않는다.
+// 스티커 판 — 설계 2026-12-28: 세션의 sticker(0~11) 칸을 이번 주(월~일) 것만 늘어놓은 것. 따로 저장하지 않는다.
 import { weekStartOf } from './load.js';
+import { addDays, daysBetween, weekday } from './dates.js';
 
 export const STICKER_CELLS = 7;
-export const hasSticker = s => Number.isInteger(s?.sticker) && s.sticker >= 0 && s.sticker <= 3;
+export const hasSticker = s => Number.isInteger(s?.sticker) && s.sticker >= 0 && s.sticker <= 11;
+
+// 한 주에 3개, 4주에 12개 한 바퀴. 기준 월요일 주가 0·1·2
+export function weekStickers(date) {
+  const w = daysBetween('2026-12-28', weekStartOf(date)) / 7;
+  const first = (((w % 4) + 4) % 4) * 3;
+  return [first, first + 1, first + 2];
+}
+// 고르기 목록: 그 주 3개 + 이미 고른 그림
+export function stickerChoices(date, picked) {
+  const week = weekStickers(date);
+  return picked == null || week.includes(picked) ? week : [...week, picked];
+}
 
 export function stickerBoard(sessions, date) {
   const week = weekStartOf(date);
@@ -22,4 +35,15 @@ export function stampSession(sessions, date) {
 export function stampPick(sessions, date) {
   const s = stampSession(sessions, date);
   return hasSticker(s) ? s.sticker : null;
+}
+
+// 첫 화면 7칸(월~일). date 는 오늘
+export function weekStamps(sessions, date) {
+  const monday = weekStartOf(date);
+  return Array.from({ length: STICKER_CELLS }, (_, i) => {
+    const day = addDays(monday, i);
+    const done = sessions.some(s => s.date === day && s.results?.some(r => r.setsDone > 0));
+    const state = done ? 'done' : weekday(day) === 4 ? 'rest' : day === date ? 'today' : 'empty';
+    return { date: day, state, sticker: done ? stampPick(sessions, day) : null };
+  });
 }

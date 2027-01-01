@@ -6,7 +6,7 @@ import { milestones, partialMessage } from '../../domain/cheer.js';
 import { CAT_KO, esc, minutes, plain } from '../format.js';
 import { icon, catDot, backBtn } from '../icons.js';
 import { BACKUP_MSG, BACKUP_HINT } from '../../app/backup.js';
-import { stickerBoard, hasSticker } from '../../domain/sticker.js';
+import { stickerBoard, hasSticker, stickerChoices } from '../../domain/sticker.js';
 import { STICKERS, stampMark } from '../stickers.js';
 import { recipeItems } from '../../domain/recipes.js';
 import { saveAsRecipe } from '../recipeSheets.js';
@@ -68,7 +68,7 @@ export function mountEvaluate(el, { repo, backup, keep, journal, onDone, onEvalu
     return `<style>${BOARD_CSS}</style>
       <div class="w-full flex flex-wrap items-center justify-center gap-3">
         <div data-ref="board" class="st-rink" aria-label="이번 주 스티커 판">${cells.map(cell).join('')}</div>
-        <div class="flex gap-2">${STICKERS.map(([name, svg], i) => `<button data-action="sticker" data-value="${i}" class="st-pick" aria-label="${name} 스티커" ${locked ? 'disabled' : ''}>${svg}</button>`).join('')}</div>
+        <div class="flex gap-2">${stickerChoices(session.date, locked ? stored.sticker : null).map(i => { const [name, svg] = STICKERS[i]; return `<button data-action="sticker" data-value="${i}" class="st-pick" aria-label="${name} 스티커" ${locked ? 'disabled' : ''}>${svg}</button>`; }).join('')}</div>
       </div>
       <div class="text-base font-semibold text-muted -mt-5 short:-mt-2" aria-live="polite">${stickerMsg || (locked ? '이번 운동 스티커를 붙였어!' : '스티커 하나를 빙판으로 끌어 붙여 봐')}</div>`;
   }

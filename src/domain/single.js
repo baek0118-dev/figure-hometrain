@@ -58,9 +58,11 @@ function planFrom(base, args, id) {
   const { history = [], progress, now = Date.now() } = args;
   const ex = byId(id);
   if (!ex) return { error: 'unknown' };
-  const empty = { ...base, items: [], slots: [], source: 'single', removed: [], fullRest: false, stretchOnly: false, notes: [] };
+  // 하나짜리는 남은 횟수만 (끊긴 점프 세트도 뺀다)
+  const empty = { ...base, items: [], slots: [], source: 'single', removed: [], fullRest: false, stretchOnly: false, notes: [],
+    contactLimit: Math.max(0, base.contactLimit - (args.cutContacts ?? 0)), dayContacts: undefined, done: [] };
   let plan;
-  if (['warmup', 'car', 'chair'].includes(ex.category)) {
+  if (['warmup', 'car', 'chair', 'cooldown'].includes(ex.category)) {
     const block = ex.category === 'warmup' ? 'warmup' : 'cooldown';
     plan = summarize({ ...empty, items: [makeItem(ex, { block, level: progress?.levels?.[id] ?? 1 })] });
   } else {
@@ -83,6 +85,9 @@ function planFrom(base, args, id) {
 }
 
 export const singlePlan = (args, id) => planFrom(baseOf(args), args, id);
+
+// 늦은 밤·스트레칭만 하는 때는 차 안 회복과 줄에 선 스트레칭만 (singlePlan 은 시각을 안 본다)
+export const lateBlocked = (plan, id) => Boolean(plan.tooLate || plan.stretchOnly) && byId(id)?.category !== 'car' && !plan.items.some(i => i.exerciseId === id);
 
 export function buildSingles(args) {
   const { date, places = ['home'], quiet = false, history = [], settings = {} } = args;

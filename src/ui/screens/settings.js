@@ -1,7 +1,7 @@
 // 설정(엄마용) — 설계 §4.6. 내 영상, 소리, 화면·저소음, 기록(백업·다시 계산·초기화), AI.
 import { EXERCISES, byId } from '../../data/exercises.js';
 import { CATEGORIES } from '../../domain/validate.js';
-import { CAT_KO, esc } from '../format.js';
+import { CAT_KO, PLACE_KO, esc } from '../format.js';
 import { matchClipFiles } from '../../domain/clipfiles.js';
 import { listZip } from '../../domain/zip.js';
 import { icon, backBtn } from '../icons.js';
@@ -15,6 +15,8 @@ import { AREAS } from '../../domain/weather.js';
 import { SYNC_KO, LOGIN_KO } from '../sync-text.js';
 import { MB, WARN_MB, MAX_MB, fmtMB, videoDuration } from '../media-file.js';
 
+// '오늘 길이'는 그날만 (저장하지 않음)
+const SHORT_OPTIONS = [[null, '평소'], [25 * 60, '25분'], [15 * 60, '15분']];
 export function mountSettings(el, { store, repo, local, audio, media, ai, coach, onVideoChanged, today, rebuildPlan, backup, sync = null, cloud = null, home = () => 'menu', leave = null, voice = null }) {
   let asking = false, askedMsg = '';
   let clips = [], est = null, confirmReset = false, msg = '', previewUrl = null, bulkBusy = '';
@@ -203,6 +205,8 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
               <div class="text-xl font-bold">시작</div><select data-action="quietFrom" class="h-14 px-3 rounded-2xl bg-surface2 text-xl">${[19, 20, 21, 22].map(h => `<option value="${h}" ${s.quietFromHour === h ? 'selected' : ''}>${h}시</option>`).join('')}</select></div>`)}
           ${iceCard(s)}
           ${card('Place & Weather', '장소·날씨', `
+            <div class="flex gap-2 items-center flex-wrap"><div class="text-xl font-bold">장소</div>${Object.entries(PLACE_KO).map(([p, label]) => `<button data-action="place" data-value="${p}" aria-pressed="${(store.get().places ?? []).includes(p)}" class="h-12 px-4 rounded-xl text-lg font-semibold ${(store.get().places ?? []).includes(p) ? 'bg-accent text-white' : 'bg-surface2'}">${label}</button>`).join('')}</div>
+            <div class="flex gap-2 items-center flex-wrap"><div class="text-xl font-bold">오늘 길이</div>${SHORT_OPTIONS.map(([sec, label]) => { const on = (store.get().short ?? null) === sec; return `<button data-action="short" data-value="${sec ?? ''}" aria-pressed="${on}" ${store.get().pick?.id === 'light' ? 'disabled' : ''} class="h-12 px-4 rounded-xl text-lg font-semibold disabled:opacity-30 ${on ? 'bg-accent text-white' : 'bg-surface2'}">${label}</button>`; }).join('')}</div>
             <div class="flex gap-3 items-center flex-wrap"><div class="text-xl font-bold">동네</div><select data-action="area" class="h-14 px-3 rounded-2xl bg-surface2 text-xl"><option value="">고르지 않음 (날씨 안 봄)</option>${AREAS.map(a => `<option value="${a.key}" ${s.area === a.key ? 'selected' : ''}>${a.name}</option>`).join('')}</select></div>
             <div class="text-base text-muted">날씨를 볼 때 이 동네의 대표 좌표만 보내요. 이름·기록은 보내지 않아요. 비·눈·언 땅·강추위·미세먼지 나쁨이면 실내를 추천해요.</div>
             <div class="flex gap-3 flex-wrap">${toggle('gymJump', !!s.gymJump, '헬스장에서 점프해도 돼요')}</div>
@@ -296,6 +300,18 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         render();
         break;
       }
+      case 'place': {
+        const p = b.dataset.value;
+        let places;
+        if (p === 'home' || p === 'gym') places = [p]; // 실내는 하나만
+        else {
+          places = store.get().places.filter(x => x !== 'home' && x !== 'gym');
+          places = places.includes(p) ? places.filter(x => x !== p) : [...places, p];
+          if (!places.length) places = ['home'];
+        }
+        repo.saveSettings({ places }); store.set({ places }); planDirty = true; render(); break;
+      }
+      case 'short': store.set({ short: b.dataset.value ? Number(b.dataset.value) : null }); planDirty = true; render(); break;
       case 'iceWed': repo.saveSettings({ iceWed: b.dataset.value }); planDirty = true; render(); break;
       case 'theme': repo.saveSettings({ theme: b.dataset.value }); store.set({ themeTick: Date.now() }); render(); break;
       case 'testsound': await audio.unlock(); audio.play('count'); setTimeout(() => audio.play('go'), 500); setTimeout(() => audio.play('setDone'), 1200); break;
@@ -306,7 +322,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
       case 'reset':
         if (!confirmReset) { confirmReset = true; render(); setTimeout(() => { confirmReset = false; render(); }, 4000); break; }
         sync?.signOut(); // 먼저: 아니면 서버 기록이 바로 되살아난다
-        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak', 'opinions', 'opinions.bak', 'voiceNext']) local.remove(k);
+        for (const k of ['sessions', 'sessions.bak', 'days', 'days.bak', 'journal.drafts', 'progress', 'stats', 'settings', 'settingsAt', 'settingsOther', 'gifts', 'gifts.bak', 'requests', 'requests.bak', 'answers', 'answers.bak', 'opinions', 'opinions.bak', 'voiceNext', 'run', 'swaps']) local.remove(k);
         confirmReset = false; flash(sync ? '이 기기에서 전부 지웠어요. 서버 기록은 남아 있어요' : '전부 지웠어요'); break;
       case 'savekey': {
         const v = el.querySelector('[data-ref="aikey"]').value.trim();

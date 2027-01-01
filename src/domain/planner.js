@@ -258,12 +258,15 @@ export function buildRulePlan(args) {
   }
   const iceDay = day?.kind === 'ice';
   const tpl = day ? { rest: day.kind === 'rest', slots: day.slots ?? [] } : templateFor(date);
-  const mode = tpl.rest ? 'rest' : effectiveMode(progress, history, date);
+  const lineProgress = args.lineProgress ?? progress; // 오늘 평가가 줄을 바꾸지 않게: 회복 모드도 다음 날부터
+  const mode = tpl.rest ? 'rest' : effectiveMode(lineProgress, history, date);
   const notes = [];
   const table = day?.slots?.find(s => s.fixed)?.fixed.map(r => r.id); // 금요일 점프 표
   const jumpTable = table && { jumpTable: table };
   const dayContacts = Math.floor(Math.min(contactLimitFor({ history, date, settings }), day?.contactMax ?? Infinity) * (day?.contactScale ?? (cut.half ? 0.5 : 1)));
   const contactLimit = Math.max(0, dayContacts - contactsDone(history, date));
+  // 줄(순위·항목 고르기)은 오늘 한 것을 뺀 기록과 하루 한도로: 운동한 뒤에도 줄이 안 바뀌게. 남은 횟수는 '시작' 때 거른다
+  const past = history.filter(s => s.date !== date);
 
   // 일요일 완전 휴식(훈련 내용 검토 §116·132, 3단계): 메뉴 없이 쉬는 날. 원하면 스트레칭(쿨다운)만.
   // 평일에도 쉬자는 안내·주 10시간 안내에서 '스트레칭만'을 고르면 같은 스트레칭만.
@@ -316,7 +319,7 @@ export function buildRulePlan(args) {
 
   const filter = { places, quiet, hidden: settings.hidden ?? [], gymJump: !!settings.gymJump, date };
   let pools = slots.map(s => {
-    const ranked = rankCandidates(candidatesFor(s.category, filter), { history, date, progress });
+    const ranked = rankCandidates(candidatesFor(s.category, filter), { history: past, date, progress: lineProgress });
     if (s.replaced === 'jump' && s.category === 'balance') {
       const b02 = ranked.findIndex(e => e.id === 'B02');
       if (b02 > 0) ranked.unshift(...ranked.splice(b02, 1));
@@ -329,7 +332,7 @@ export function buildRulePlan(args) {
   });
 
   const make = (ex, k) => {
-    const item = makeItem(ex, { block: 'main', slot: k, level: progress.levels?.[ex.id] ?? 1, mode, progress });
+    const item = makeItem(ex, { block: 'main', slot: k, level: lineProgress.levels?.[ex.id] ?? 1, mode, progress: lineProgress });
     if (slots[k].once) { item.once = true; item.sets = 1; }
     const row = slots[k].fixed?.find(r => r.id === ex.id);
     if (row) Object.assign(item, { sets: row.sets, reps: row.reps, fixed: true }); // 표의 양은 레벨과 상관없음
@@ -349,7 +352,7 @@ export function buildRulePlan(args) {
   slots.forEach((s, k) => {
     if (s.fixed) { // 표는 전부 담고, 착지 상한을 넘으면 세트가 많은 것부터 줄임
       main.push(...pools[k].splice(0).map(ex => make(ex, k)));
-      while (contacts(main) > contactLimit) {
+      while (contacts(main) > dayContacts) {
         const big = main.filter(i => i.fixed && i.sets > 1).sort((a, b) => b.sets - a.sets)[0];
         if (big) big.sets -= 1;
         else main.pop();
@@ -362,7 +365,7 @@ export function buildRulePlan(args) {
       const ex = pools[k].shift();
       if (main.some(i => i.exerciseId === ex.id)) continue;
       const item = make(ex, k);
-      if (contacts([...main, item]) > contactLimit) continue;
+      if (contacts([...main, item]) > dayContacts) continue;
       main.push(item);
       n++;
     }
@@ -377,20 +380,22 @@ export function buildRulePlan(args) {
     pools = keep.map(k => pools[k]);
   }
 
-  fitTime(main, pools, slots, range, { make, limit: contactLimit });
+  fitTime(main, pools, slots, range, { make, limit: dayContacts });
   for (const i of main) { delete i.baseSets; delete i.floorSets; delete i.once; delete i.fixed; }
 
   const plan = {
     date, places, quiet, mode,
     restDay: tpl.rest,
-    slots: slots.map(({ category, focus, once }) => ({ category, focus, ...(once && { once }) })),
+    slots: slots.map(({ category, focus, once, only }) => ({ category, focus, ...(once && { once }), ...(only && { only }) })),
     notes,
     restSuggested: !!progress.restSuggested,
-    contactLimit,
+    contactLimit, dayContacts,
+    done: history.filter(s => s.date === date).flatMap(s => (s.results ?? []).filter(r => r.setsDone > 0).map(r => r.exerciseId)),
     noImpact,
     noJump: cut.noJump,
     light: !!day?.light,
     mainRange: range,
+    ...(limit < Infinity && { capSec: limit }),
     items: [...fixedItems(fixedWarm, 'warmup'), ...main, ...fixedItems(fixedCool, 'cooldown')],
     ...jumpTable,
   };

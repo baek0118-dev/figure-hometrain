@@ -84,7 +84,7 @@ export function guardAiPlan(ai, ctx) {
   main.sort((a, b) => a.slot - b.slot);
 
   // 2) 점프 접촉 상한 (규칙 메뉴와 같은 상한: 처음 4주 45 → 주 10% → 60, 키 크는 시기 40)
-  const limit = rulePlan.contactLimit ?? CONTACT_LIMIT;
+  const limit = rulePlan.dayContacts ?? rulePlan.contactLimit ?? CONTACT_LIMIT; // 줄은 하루 한도로, '시작' 때 남은 횟수로 거른다
   if (contacts(main) > limit) {
     fixes.push(`contacts ${contacts(main)}→≤${limit}`);
     while (contacts(main) > limit) {
@@ -101,7 +101,7 @@ export function guardAiPlan(ai, ctx) {
   const plan = {
     ...rulePlan,
     source: 'ai',
-    slots: slots.map(({ category, focus, once }) => ({ category, focus, ...(once && { once }) })),
+    slots: slots.map(({ category, focus, once, only }) => ({ category, focus, ...(once && { once }), ...(only && { only }) })),
     items: [
       ...rulePlan.items.filter(i => i.block === 'warmup'),
       ...main,

@@ -2,7 +2,7 @@
 
 import { fridayJumps } from '../data/level2.js';
 import { byId } from '../data/exercises.js';
-import { makeItem, summarize, contacts, CONTACT_LIMIT } from './planner.js';
+import { makeItem, summarize, contacts, candidatesFor, CONTACT_LIMIT } from './planner.js';
 
 export const MAX_MAIN = 14;
 export const MAX_TOTAL_SEC = 50 * 60;
@@ -22,15 +22,39 @@ export function removeItem(plan, index) {
   return { plan: summarize(next), removedId: it.exerciseId };
 }
 
+// 담기·바꾸기 공통: rest = 함께 남을 항목들(겹침·착지를 이것으로 센다)
+function blocked(plan, rest, ex) {
+  if (!ex || !['jump', 'spin', 'balance', 'flex'].includes(ex.category)) return 'unknown';
+  if (rest.filter(i => i.block === 'main').length >= MAX_MAIN) return 'full';
+  if (rest.some(i => i.exerciseId === ex.id)) return 'duplicate';
+
+  if (ex.from > plan.date) return 'notYet';
+  if ((plan.noImpact && ex.impact) || (plan.noJump && ex.category === 'jump')) return 'noImpact';
+  if (plan.jumpTable && ex.category === 'jump' && ex.impact && !plan.jumpTable.includes(ex.id)) return 'notInTable';
+}
+
+// 착지 상한을 넘으면 error
+function buildItem(plan, rest, ex, slot, progress) {
+  const item = makeItem(ex, { block: 'main', slot, level: progress?.levels?.[ex.id] ?? 1, source: 'added', mode: plan.mode, progress });
+  if (plan.slots[slot]?.once) item.sets = 1; // 런스루는 한 번만
+  const row = plan.jumpTable && fridayJumps(plan.date).find(r => r.id === ex.id);
+  if (row) Object.assign(item, { sets: row.sets, reps: row.reps });
+  const limit = plan.contactLimit ?? CONTACT_LIMIT;
+  // 줄 전체는 하루 한도, 아직 안 한 것은 남은 횟수 안에서 (오늘 한 것은 남은 횟수에서 이미 빠짐)
+  const done = new Set(plan.done);
+  const over = () => {
+    const all = [...rest, item];
+    return contacts([item]) > 0 && (contacts(all) > (plan.dayContacts ?? limit) || contacts(all.filter(i => !done.has(i.exerciseId))) > limit);
+  };
+  // 절반 주 등: 표 점프를 다시 담을 때 상한에 맞게 세트를 줄임
+  while (row && item.sets > 1 && over()) item.sets--;
+  return over() ? { error: 'contacts' } : { item };
+}
+
 export function addItem(plan, exerciseId, { progress } = {}) {
   const ex = byId(exerciseId);
-  if (!ex || !['jump', 'spin', 'balance', 'flex'].includes(ex.category)) return { plan, error: 'unknown' };
-  if (mains(plan).length >= MAX_MAIN) return { plan, error: 'full' };
-  if (plan.items.some(i => i.exerciseId === exerciseId)) return { plan, error: 'duplicate' };
-
-  if (ex.from > plan.date) return { plan, error: 'notYet' };
-  if ((plan.noImpact && ex.impact) || (plan.noJump && ex.category === 'jump')) return { plan, error: 'noImpact' };
-  if (plan.jumpTable && ex.category === 'jump' && ex.impact && !plan.jumpTable.includes(ex.id)) return { plan, error: 'notInTable' };
+  const why = blocked(plan, plan.items, ex);
+  if (why) return { plan, error: why };
 
   const next = copy(plan);
   let slot = next.slots.findIndex(s => s.category === ex.category);
@@ -38,18 +62,41 @@ export function addItem(plan, exerciseId, { progress } = {}) {
     next.slots.push({ category: ex.category, focus: false });
     slot = next.slots.length - 1;
   }
-  const item = makeItem(ex, { block: 'main', slot, level: progress?.levels?.[exerciseId] ?? 1, source: 'added', mode: plan.mode, progress });
-  if (next.slots[slot].once) item.sets = 1; // 런스루는 한 번만
-  const row = plan.jumpTable && fridayJumps(plan.date).find(r => r.id === ex.id);
-  if (row) Object.assign(item, { sets: row.sets, reps: row.reps });
-  // 절반 주 등: 표 점프를 다시 담을 때 상한에 맞게 세트를 줄임
-  while (row && item.sets > 1 && contacts([...next.items, item]) > (plan.contactLimit ?? CONTACT_LIMIT)) item.sets--;
-  if (contacts([...next.items, item]) > (plan.contactLimit ?? CONTACT_LIMIT)) return { plan, error: 'contacts' };
+  const { item, error } = buildItem(next, next.items, ex, slot, progress);
+  if (error) return { plan, error };
 
   const lastInSlot = next.items.findLastIndex(i => i.block === 'main' && i.slot === slot);
   const lastMain = next.items.findLastIndex(i => i.block === 'main');
   next.items.splice((lastInSlot >= 0 ? lastInSlot : lastMain) + 1, 0, item);
   return { plan: summarize(next) };
+}
+
+export function swapItem(plan, index, exerciseId, { progress } = {}) {
+  const old = plan.items[index];
+  if (!old || old.block !== 'main') return { plan, error: 'fixed' };
+  const ex = byId(exerciseId);
+  const rest = plan.items.filter((_, i) => i !== index);
+  const why = blocked(plan, rest, ex);
+  if (why) return { plan, error: why };
+  const only = plan.slots[old.slot]?.only;
+  if (ex.category !== byId(old.exerciseId).category || (only && !only.includes(ex.id))) return { plan, error: 'notInSlot' };
+  const { item, error } = buildItem(plan, rest, ex, old.slot, progress);
+  if (error) return { plan, error };
+
+  const next = copy(plan);
+  next.items[index] = item;
+  summarize(next);
+  // 이미 한도를 넘던 계획은 더 늘지만 않으면 됨
+  if (next.totalSec > Math.max(plan.capSec ?? Infinity, plan.totalSec)) return { plan, error: 'time' };
+  return { plan: next };
+}
+
+// args = main.js planArgs()
+export function swapChoices(plan, index, { places, settings = {}, progress } = {}) {
+  const old = plan.items[index];
+  if (!old || old.block !== 'main') return [];
+  return candidatesFor(byId(old.exerciseId).category, { places, quiet: plan.quiet, hidden: settings.hidden, gymJump: !!settings.gymJump, date: plan.date })
+    .filter(ex => ex.id !== old.exerciseId && !swapItem(plan, index, ex.id, { progress }).error);
 }
 
 export function moveItem(plan, from, to) {
