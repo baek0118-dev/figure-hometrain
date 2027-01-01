@@ -27,6 +27,9 @@ function propsSvg(props, j) {
       const [x, y] = j.hip, top = j.head[1] - 18, front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0; // 앞에서 보면 두 무릎이 양쪽으로 갈림
       out.push(front ? `<rect x="${x - 40}" y="${top}" width="80" height="${y + 24 - top}" rx="12" class="sm-prop-fill"/>`
         : `<path d="M ${x - 12} ${y + 10} L ${x - 26} ${top} h -14 L ${x - 28} ${y + 26} H ${x + 34} V ${y + 10} Z" stroke-linejoin="round" class="sm-prop-fill"/>`);
+    } else if (pr === 'rear') { // 긴 뒷좌석: 옆모습은 등 뒤에 문, 앞모습은 등받이
+      const x = j.hip[0], front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0;
+      out.push(`${front ? `<rect x="${x - 78}" y="${FLOOR - 92}" width="156" height="92" rx="12" class="sm-prop-fill"/>` : `<rect x="${x - 42}" y="${FLOOR - 92}" width="12" height="104" rx="5" class="sm-prop-fill"/>`}<rect x="${front ? x - 84 : x - 28}" y="${FLOOR + 2}" width="168" height="14" rx="6" class="sm-prop-fill"/>`);
     } else if (pr === 'spin') {
       const cx = j.hip[0], cy = (j.hip[1] + j.neck[1]) / 2;
       out.push(`<path d="M ${cx - 34} ${cy} A 34 12 0 1 0 ${cx + 30} ${cy - 6}" class="sm-spin"/><path d="M ${cx + 30} ${cy - 6} l -9 -3 l 3 9 z" class="sm-spin-head"/>`);

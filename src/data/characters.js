@@ -2,7 +2,7 @@
 // from·to = 한 바퀴로 보여 줄 구간(초), hold = 버티기·시간 동작에서 되풀이할 구간(초, 처음과 끝 자세가 같음), rest = 바퀴 사이 멈춤(초), rep = 끊김 없이 이어지는 동작에서 한 번에 걸리는 시간(초, 횟수 세기용)
 // view = 처음 보는 방향(도, 0 앞·+ 캐릭터 왼쪽), elev = 내려다보는 각도, tall·mid = 화면에 담을 높이, ahead = 골반보다 앞을 가운데로(m)
 // side = 자료가 보여 주는 쪽(버티는 발·아래쪽 팔·흔드는 다리). 반대쪽을 할 때는 좌우를 뒤집어 보여 줌. bar = 잡고 서는 바, bench = 발을 올리는 벤치(윗면 높이 y)
-// pad = 스핀 패드, tramp = 트램펄린(바닥 높이 0 이 매트, 밟으면 눌림), rope = 줄넘기(every 한 바퀴 초, under 발밑을 지나는 때), walk = 바닥이 흘러가는 빠르기(m/초)
+// pad = 스핀 패드, tramp = 트램펄린(바닥 높이 0 이 매트, 밟으면 눌림), rope = 줄넘기(every 한 바퀴 초, under 발밑을 지나는 때), walk = 바닥이 흘러가는 빠르기(m/초), rear = 긴 뒷좌석(윗면 높이 0. along 문에 등을 대고 옆으로, front 앞을 보고)
 const MOVES = {
   march: { from: 0, to: 1.6, hold: [0, 1.6], rest: 0, view: -50, tall: 1.08, mid: 0.8 },
   armCircle: { from: 0, to: 10, hold: [0, 10], rest: 0, view: -40, tall: 1.22, mid: 0.9 },
@@ -43,6 +43,16 @@ const MOVES = {
   parkTwist: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -18, elev: 10, tall: 0.9, mid: 0.48, side: 'R', seat: true, unbelted: true },
   parkFold: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 62, elev: 8, tall: 0.9, mid: 0.42, seat: true, unbelted: true },
   parkCalf: { from: 0, to: 4, hold: [0, 4], rest: 0, view: -30, elev: 14, tall: 0.9, mid: 0.46, side: 'R', seat: true, unbelted: true },
+  parkSide: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -14, elev: 8, tall: 0.9, mid: 0.52, side: 'R', seat: true, unbelted: true },
+  parkOpen: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 28, elev: 8, tall: 0.9, mid: 0.5, seat: true, unbelted: true },
+  parkCross: { from: 0, to: 5, hold: [0, 5], rest: 0, view: -20, elev: 8, tall: 0.9, mid: 0.5, side: 'R', seat: true, unbelted: true },
+  parkFoot: { from: 0, to: 4, hold: [0, 4], rest: 0, view: -30, elev: 14, tall: 0.9, mid: 0.46, side: 'R', seat: true, unbelted: true },
+  rearFold: { from: 0, to: 6, hold: [0, 6], rest: 0, file: 'seatedFold.json', view: 62, elev: 12, tall: 0.98, mid: 0.24, ahead: 0.3, rear: 'along', unbelted: true },
+  rearTree: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 50, elev: 16, tall: 0.98, mid: 0.24, ahead: 0.3, side: 'R', rear: 'along', unbelted: true },
+  rearTwist: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 42, elev: 14, tall: 0.98, mid: 0.24, ahead: 0.3, side: 'L', rear: 'along', unbelted: true },
+  rearAnkle: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 58, elev: 12, tall: 0.98, mid: 0.24, ahead: 0.3, rear: 'along', unbelted: true },
+  rearThigh: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 58, elev: 12, tall: 0.98, mid: 0.24, ahead: 0.3, rear: 'along', unbelted: true },
+  rearButterfly: { from: 0, to: 5, hold: [0, 5], rest: 0, file: 'butterfly.json', view: 25, elev: 12, tall: 0.95, mid: 0.2, rear: 'front', unbelted: true },
   shoulderStretch: { from: 0, to: 5, hold: [0, 5], rest: 0, view: 18, elev: 6, tall: 1.02, mid: 0.8, side: 'R' },
   sideBend: { from: 0, to: 8, hold: [2, 8], rest: 0, view: 8, elev: 6, tall: 1.16, mid: 0.88, side: 'R' },
   hollow: { from: 0, to: 4, hold: [0, 4], rest: 0, view: 68, elev: 8, tall: 0.96, mid: 0.24 },

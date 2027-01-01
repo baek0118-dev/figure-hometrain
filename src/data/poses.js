@@ -16,6 +16,7 @@ const armsChest = { armR: [35, 150], armL: [30, 145] };          // 가슴 앞�
 const lying = { torso: -90, head: -90, anchor: 'center' };        // 등 대고 누움(머리 왼쪽)
 const prone = { torso: 90, head: 90, anchor: 'center' };          // 엎드림(머리 오른쪽)
 
+const REAR = o => P({ legR: [90, 90, 180], legL: [90, 90, 180], anchor: 'center', ...o }); // 긴 뒷좌석에 다리 뻗고 앉은 옆모습
 export const POSES = {
   // ── 웜업 ──
   march: A([
@@ -236,6 +237,17 @@ export const POSES = {
   parkTwist: A([F({ ...CAR_FRONT, head: -6, armR: [38, 8], armL: [-8, 62] }), F({ ...CAR_FRONT, head: -12, armR: [44, 10], armL: [-4, 68] })], 2000, { props: ['seat'] }),
   parkFold: A([CAR({ torso: 62, head: 84, armR: [20, 10], armL: [16, 6] }), CAR({ torso: 68, head: 92, armR: [18, 8], armL: [14, 4] })], 2000, { props: ['seat'] }),
   parkCalf: A([CAR({ torso: 8, head: 12, legR: [112, 70, 120], armR: [30, 84], armL: [26, 80] }), CAR({ torso: 8, head: 12, legR: [112, 70, 120], armR: [40, 72], armL: [36, 68] })], 900, { props: ['seat'] }),
+  // 긴 뒷좌석에 다리 뻗고 (나비 자세만 앞모습)
+  parkSide: A([F({ ...CAR_FRONT, torso: 16, head: 20, armR: [34, 8], armL: [-172, 148] }), F({ ...CAR_FRONT, torso: 21, head: 26, armR: [38, 10], armL: [-166, 142] })], 2000, { props: ['seat'] }),
+  parkOpen: A([F({ ...CAR_FRONT, armR: [105, 232], armL: [-105, -232] }), F({ ...CAR_FRONT, armR: [112, 236], armL: [-112, -236] })], 2000, { props: ['seat'] }),
+  parkCross: A([F({ ...CAR_FRONT, head: 6, armR: [-82, -86], armL: [-38, 180] }), F({ ...CAR_FRONT, head: 6, armR: [-86, -90], armL: [-38, 184] })], 2000, { props: ['seat'] }),
+  parkFoot: A([CAR({ torso: 16, head: 20, legR: [112, 70, 120], armR: [44, 78], armL: [40, 74] }), CAR({ torso: 16, head: 20, legR: [112, 70, 120], armR: [50, 70], armL: [46, 66] })], 900, { props: ['seat'] }),
+  rearFold: A([REAR({ torso: 20, head: 20, armR: [80, 85], armL: [75, 80] }), REAR({ torso: 65, head: 80, armR: [100, 95], armL: [95, 92] })], 1600, { props: ['rear'] }),
+  rearTree: A([REAR({ torso: 40, head: 44, legL: [112, -68, 20], armR: [72, 84], armL: [66, 80] }), REAR({ torso: 48, head: 54, legL: [112, -68, 20], armR: [80, 88], armL: [74, 84] })], 2000, { props: ['rear'] }),
+  rearTwist: A([REAR({ torso: 2, head: 0, legL: [146, 14, 90], armR: [66, 110], armL: [-30, -10] }), REAR({ torso: 0, head: -6, legL: [146, 14, 90], armR: [70, 114], armL: [-34, -14] })], 2000, { props: ['rear'] }),
+  rearAnkle: A([REAR({ torso: -9, armR: [30, 62], armL: [26, 58], legR: [90, 90, 196], legL: [90, 90, 196] }), REAR({ torso: -9, armR: [30, 62], armL: [26, 58], legR: [90, 90, 118], legL: [90, 90, 118] })], 900, { props: ['rear'] }),
+  rearThigh: A([REAR({ torso: 8, head: 14, armR: [22, 70], armL: [18, 66] }), REAR({ torso: 14, head: 20, armR: [44, 72], armL: [40, 68] })], 1000, { props: ['rear'] }),
+  rearButterfly: A([F({ legR: [110, -70, -20], legL: [-110, 70, 20], armR: [20, -10], armL: [-20, 10] })], 2000, { props: ['rear'] }),
 };
 
 export const framesOf = p => (p.frames ? p.frames : [p]);

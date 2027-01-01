@@ -1,5 +1,5 @@
-// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 걸을 때 흘러가는 바닥.
-// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·unbelted·walk 를 보고 놓는다. 길이는 m.
+// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 다리 뻗는 긴 뒷좌석, 걸을 때 흘러가는 바닥.
+// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·unbelted·rear·walk 를 보고 놓는다. 길이는 m.
 import * as THREE from 'three';
 import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
 
@@ -83,6 +83,15 @@ export function createProps(scene, floor) {
       g.userData.belts = [belt(), belt()]; g.add(...g.userData.belts);
       return g;
     },
+    rear() { // 세 사람이 앉는 긴 뒷좌석: 앉는 면이 높이 0. 안쪽 묶음은 앞을 보는 모양(등받이 -z), 등 뒤 문은 +x 끝
+      const g = new THREE.Group(), inner = new THREE.Group(), cloth = mat(0x8d95a8, 0.85), put = (w, h, d, m, x, y, z, tilt = 0) => { const o = mesh(cushion(w, h, d), m); o.position.set(x, y, z); o.rotation.x = tilt; inner.add(o); return o; };
+      for (const x of [-0.44, 0, 0.44]) { put(0.43, 0.15, 0.56, cloth, x, -0.071, 0.1); put(0.43, 0.6, 0.12, cloth, x, 0.25, -0.2, -LEAN); }
+      put(1.28, 0.2, 0.46, cloth, 0, -0.23, 0.05);
+      const door = new THREE.Group(), shell = mat(0x6f7890, 0.7), add = (w, h, y) => { const o = mesh(cushion(0.07, h, w, 0.025), shell); o.position.set(0.7, y, 0.12); door.add(o); };
+      add(0.72, 0.62, 0.02); const glass = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.3, 0.6), mat(0xbfdcf2, 0.15, { transparent: true, opacity: 0.45 })); glass.position.set(0.7, 0.47, 0.12); door.add(glass);
+      inner.add(door); g.add(inner); g.userData = { inner, door };
+      return g;
+    },
   };
   const made = {};
   let cur = {};
@@ -101,7 +110,11 @@ export function createProps(scene, floor) {
       const { x, y, z } = move.bench, leg = y - 0.03; made.bench.position.set(sx * x, y - 0.015, z);
       made.bench.children.slice(1).forEach(l => { l.scale.y = leg; l.position.y = -0.015 - leg / 2; });
     }
-    floor.position.y = move.tramp ? -0.32 : 0;
+    if (move.rear) { // along = 문에 등을 대고 옆으로 앉음, front = 앞을 보고 앉음
+      const { inner, door } = made.rear.userData, along = move.rear === 'along';
+      made.rear.scale.x = sx; inner.rotation.y = along ? Math.PI / 2 : 0; inner.position.set(along ? -0.06 : 0, 0, along ? 0.49 : 0); door.visible = along;
+    }
+    floor.position.y = move.tramp ? -0.32 : move.rear ? -0.33 : 0;
     floor.material.map.offset.y = 0;
   }
 
