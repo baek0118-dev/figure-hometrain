@@ -1,5 +1,5 @@
-// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 다리 뻗는 긴 뒷좌석, 걸을 때 흘러가는 바닥.
-// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·unbelted·rear·walk 를 보고 놓는다. 길이는 m.
+// 캐릭터 옆에 놓는 도구: 잡고 서는 봉, 발 올리는 벤치, 스핀 패드, 트램펄린, 줄넘기 줄, 차 뒷좌석과 안전벨트, 다리 뻗는 긴 뒷좌석, 집 의자와 무릎 사이 쿠션, 걸을 때 흘러가는 바닥.
+// 동작 목록(src/data/characters.js)의 bar·bench·pad·tramp·rope·seat·unbelted·rear·chair·squeeze·walk 를 보고 놓는다. 길이는 m.
 import * as THREE from 'three';
 import { ropePoints, ropeAngle, bedDip } from './prop-shapes.js';
 
@@ -83,6 +83,14 @@ export function createProps(scene, floor) {
       g.userData.belts = [belt(), belt()]; g.add(...g.userData.belts);
       return g;
     },
+    chair() { // 집 의자: 앉는 면 높이는 차 좌석과 같음
+      const g = new THREE.Group(), put = (o, x, y, z, tilt = 0) => { o.position.set(x, y, z); o.rotation.x = tilt; g.add(o); }, box = (w, h, d) => mesh(new THREE.BoxGeometry(w, h, d), wood);
+      put(mesh(cushion(0.44, 0.05, 0.38, 0.012), mat(0x7fa8e0, 0.85)), 0, 0.306, 0.06); put(box(0.44, 0.03, 0.38), 0, 0.267, 0.06);
+      for (const x of [-0.195, 0.195]) { put(box(0.035, 0.26, 0.035), x, 0.13, 0.22); put(box(0.035, 0.26, 0.035), x, 0.13, -0.1); put(box(0.035, 0.56, 0.03), x, 0.54, -0.155, -0.1); }
+      put(box(0.42, 0.13, 0.025), 0, 0.72, -0.173, -0.1); put(box(0.42, 0.06, 0.025), 0, 0.53, -0.154, -0.1);
+      return g;
+    },
+    squeeze() { const g = new THREE.Group(); g.add(mesh(cushion(1, 0.17, 0.17, 0.05), mat(0xf2b5c4, 0.9))); return g; },
     rear() { // 세 사람이 앉는 긴 뒷좌석: 앉는 면이 높이 0. 안쪽 묶음은 앞을 보는 모양(등받이 -z), 등 뒤 문은 +x 끝
       const g = new THREE.Group(), inner = new THREE.Group(), cloth = mat(0x8d95a8, 0.85), put = (w, h, d, m, x, y, z, tilt = 0) => { const o = mesh(cushion(w, h, d), m); o.position.set(x, y, z); o.rotation.x = tilt; inner.add(o); return o; };
       for (const x of [-0.44, 0, 0.44]) { put(0.43, 0.15, 0.56, cloth, x, -0.071, 0.1); put(0.43, 0.6, 0.12, cloth, x, 0.25, -0.2, -LEAN); }
@@ -134,6 +142,9 @@ export function createProps(scene, floor) {
       const on = (bone, list) => list.map(([x, y, z, nx, ny, nz]) => { const b = root.getObjectByName(bone); return [b.localToWorld(new THREE.Vector3(x, y, z)), new THREE.Vector3(nx, ny, nz).transformDirection(b.matrixWorld)]; });
       const belts = [[...on('chest', SASH), ...on('pel', SASH_LOW)], on('pel', LAP)];
       made.seat.userData.belts.forEach((m, i) => { m.geometry.dispose(); m.geometry = ribbon(belts[i], 0.034); });
+    }
+    if (cur.squeeze) { // 두 무릎 사이 너비에 맞춰 눌림
+      const r = at('sh0R'), l = at('sh0L'); made.squeeze.position.set((r[0] + l[0]) / 2, (r[1] + l[1]) / 2 + 0.01, (r[2] + l[2]) / 2 - 0.05); made.squeeze.scale.x = Math.max(0.03, Math.abs(l[0] - r[0]) - 0.085);
     }
     if (cur.rope) {
       const [line, a, b] = made.rope.children, r = hold(root, 'R', a), l = hold(root, 'L', b);

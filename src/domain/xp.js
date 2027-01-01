@@ -10,7 +10,7 @@ const emptyXp = () => Object.fromEntries(CATEGORIES.map(c => [c, 0]));
 export function xpForSet(exerciseId, level = 1) {
   const ex = byId(exerciseId);
   if (!ex || ex.category === 'warmup') return { category: null, xp: 0 };
-  if (ex.category === 'cooldown' || ex.category === 'car') return { category: 'flex', xp: COOLDOWN_XP };
+  if (['cooldown', 'car', 'chair'].includes(ex.category)) return { category: 'flex', xp: COOLDOWN_XP };
   return { category: ex.category, xp: Math.round(10 * (1 + 0.1 * (level - 1))) };
 }
 

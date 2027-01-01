@@ -13,6 +13,7 @@ export const GROUPS = [
   { id: 'spin', name: '스핀과 몸통 힘' },
   { id: 'balance', name: '균형' },
   { id: 'flex', name: '유연성' },
+  { id: 'chair', name: '집 의자에 앉아서' },
   { id: 'car', name: '차 안 회복 · 벨트 매고' },
   { id: 'carParked', name: '차 안 회복 · 주차하고' },
 ];
@@ -59,8 +60,8 @@ function planFrom(base, args, id) {
   if (!ex) return { error: 'unknown' };
   const empty = { ...base, items: [], slots: [], source: 'single', removed: [], fullRest: false, stretchOnly: false, notes: [] };
   let plan;
-  if (ex.category === 'warmup' || ex.category === 'car') {
-    const block = ex.category === 'car' ? 'cooldown' : 'warmup';
+  if (['warmup', 'car', 'chair'].includes(ex.category)) {
+    const block = ex.category === 'warmup' ? 'warmup' : 'cooldown';
     plan = summarize({ ...empty, items: [makeItem(ex, { block, level: progress?.levels?.[id] ?? 1 })] });
   } else {
     const r = addItem(empty, id, { progress });

@@ -124,7 +124,26 @@ const PARKED = [
     checkpoints: ['주차한 뒤 벨트 풀고', '한 팔을 가슴 앞으로 길게', '반대 손으로 살짝 당기기'], levels: [L(2, 25, 10)] }),
   ex({ id: 'K22', name: '발바닥 주무르기', poseId: 'parkFoot', mode: 'timed', perSide: true,
     checkpoints: ['주차한 뒤 벨트 풀고', '신발 벗고 발을 무릎 위에', '발바닥을 살살 누르기'], levels: [L(2, 30, 10)] }),
+  ex({ id: 'K23', name: '발가락 쥐었다 펴기', poseId: 'parkToes', mode: 'timed',
+    checkpoints: ['주차한 뒤 벨트 풀고', '신발 벗고 발가락을 꼭 오므리기', '부채처럼 활짝 펴기'], levels: [L(3, 30, 10)] }),
+  ex({ id: 'K24', name: '발가락 잡고 젖히기', poseId: 'parkToePull', mode: 'hold', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '신발 벗고 발을 무릎 위에', '발가락을 살살 당기기'], levels: [L(2, 25, 10)] }),
+  ex({ id: 'K25', name: '발목 손으로 돌리기', poseId: 'parkAnkleTurn', mode: 'timed', perSide: true,
+    checkpoints: ['주차한 뒤 벨트 풀고', '신발 벗고 발을 무릎 위에', '손으로 천천히 돌리기'], levels: [L(2, 30, 10)] }),
+  ex({ id: 'K26', name: '등 둥글게 말았다 펴기', poseId: 'parkCatCow', mode: 'timed',
+    checkpoints: ['주차한 뒤 벨트 풀고', '배꼽 보며 등을 둥글게', '숨 마시며 가슴 펴기'], levels: [L(3, 30, 10)] }),
+  ex({ id: 'K27', name: '등 뒤로 손 깍지 끼기', poseId: 'parkClasp', mode: 'hold',
+    checkpoints: ['주차한 뒤 벨트 풀고', '의자 앞쪽에 앉기', '손을 뒤로 모으고 가슴 펴기'], levels: [L(3, 25, 15)] }),
 ].map(e => ({ ...e, category: 'car', parked: true, caution: PARKED_CAUTION }));
+// 집 의자에 앉아서 가볍게 힘 기르기: 쉬는 날·빙상 가는 날에는 안 보인다(single.js)
+const CHAIR = [
+  ex({ id: 'H01', name: '한 다리 펴고 버티기', poseId: 'chairLegOut', mode: 'timed', perSide: true,
+    checkpoints: ['바퀴 없는 의자에 앉기', '무릎 펴고 발끝은 위로', '숨 쉬며 5초 버티고 내리기'], levels: [L(2, 32, 15)] }),
+  ex({ id: 'H02', name: '무릎 번갈아 들기', poseId: 'chairMarch', mode: 'timed',
+    checkpoints: ['바퀴 없는 의자에 앉기', '등을 곧게 세우기', '무릎을 하나씩 천천히 들기'], levels: [L(3, 32, 15)] }),
+  ex({ id: 'H03', name: '무릎 사이 쿠션 조이기', poseId: 'chairSqueeze', mode: 'timed',
+    checkpoints: ['바퀴 없는 의자에 앉기', '무릎 사이에 쿠션 끼우기', '숨 쉬며 5초 꾹 조이기'], levels: [L(3, 32, 15)] }),
+].map(e => ({ ...e, category: 'chair', places: ['home'], caution: '바퀴 없는 튼튼한 의자에서, 숨 참지 않기, 아프면 바로 멈추기' }));
 const JUMP = [
   ex({ id: 'J01', name: '스쿼트 점프', category: 'jump', elements: JUMPS, mode: 'reps', impact: true, contactsPerRep: 1, quiet: false,
     places: ALL, poseId: 'squatJump', secPerRep: 3,
@@ -293,7 +312,7 @@ const FLEX = [
     levels: [L(2, 20, 15), L(2, 25, 15), L(3, 25, 15), L(3, 30, 15), L(4, 30, 15)] }),
 ];
 
-export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...CAR, ...PARKED, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
+export const EXERCISES = [...WARMUPS, ...COOLDOWNS_HOME, ...COOLDOWNS_STANDING, ...CAR, ...PARKED, ...CHAIR, ...JUMP, ...SPIN, ...BALANCE, ...FLEX];
 
 const INDEX = new Map(EXERCISES.map(e => [e.id, e]));
 export const byId = id => INDEX.get(id);

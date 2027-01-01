@@ -27,6 +27,12 @@ function propsSvg(props, j) {
       const [x, y] = j.hip, top = j.head[1] - 18, front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0; // 앞에서 보면 두 무릎이 양쪽으로 갈림
       out.push(front ? `<rect x="${x - 40}" y="${top}" width="80" height="${y + 24 - top}" rx="12" class="sm-prop-fill"/>`
         : `<path d="M ${x - 12} ${y + 10} L ${x - 26} ${top} h -14 L ${x - 28} ${y + 26} H ${x + 34} V ${y + 10} Z" stroke-linejoin="round" class="sm-prop-fill"/>`);
+    } else if (pr === 'chair') { // 집 의자: 앞모습은 좌판과 다리, 옆모습은 등받이도
+      const [x, y] = j.hip, front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0, l = front ? x - 30 : x - 22, w = front ? 60 : 44;
+      out.push(`<path d="M ${l} ${y + 10} h ${w} v 9 h -3 V ${FLOOR} h -6 V ${y + 19} h ${15 - w} V ${FLOOR} h -6 Z${front ? '' : ` M ${l} ${y + 12} V ${j.neck[1] + 4} h -6 V ${y + 19} h 6 Z`}" class="sm-prop-fill"/>`);
+    } else if (pr === 'squeeze') {
+      const x = (j.kneeR[0] + j.kneeL[0]) / 2;
+      out.push(`<rect x="${x - 12}" y="${j.kneeR[1] - 14}" width="24" height="30" rx="7" class="sm-prop-fill"/>`);
     } else if (pr === 'rear') { // 긴 뒷좌석: 옆모습은 등 뒤에 문, 앞모습은 등받이
       const x = j.hip[0], front = (j.kneeR[0] - x) * (j.kneeL[0] - x) < 0;
       out.push(`${front ? `<rect x="${x - 78}" y="${FLOOR - 92}" width="156" height="92" rx="12" class="sm-prop-fill"/>` : `<rect x="${x - 42}" y="${FLOOR - 92}" width="12" height="104" rx="5" class="sm-prop-fill"/>`}<rect x="${front ? x - 84 : x - 28}" y="${FLOOR + 2}" width="168" height="14" rx="6" class="sm-prop-fill"/>`);

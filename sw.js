@@ -1,6 +1,6 @@
 // 서비스 워커 — 설계 §1.1, §3.1. 앱 파일 전부를 미리 저장(오프라인: 공원·놀이터), 같은 주소 요청은 캐시 먼저.
 // FILES·VERSION 은 tools/update-sw.mjs 가 채운다. 새 버전은 기다렸다가 앱이 "새로고침"을 보내면 바뀐다.
-const VERSION = 'v-3f33810be0fd';
+const VERSION = 'v-46646f9fdb17';
 const FILES = [
   "./",
   "index.html",
@@ -313,6 +313,9 @@ const FILES = [
   "src/data/character/carShrug.json",
   "src/data/character/carThigh.json",
   "src/data/character/catCow.json",
+  "src/data/character/chairLegOut.json",
+  "src/data/character/chairMarch.json",
+  "src/data/character/chairSqueeze.json",
   "src/data/character/childPose.json",
   "src/data/character/deadBug.json",
   "src/data/character/frontSplit.json",
@@ -327,7 +330,10 @@ const FILES = [
   "src/data/character/lungeReach.json",
   "src/data/character/lungeStretch.json",
   "src/data/character/march.json",
+  "src/data/character/parkAnkleTurn.json",
   "src/data/character/parkCalf.json",
+  "src/data/character/parkCatCow.json",
+  "src/data/character/parkClasp.json",
   "src/data/character/parkCross.json",
   "src/data/character/parkFigure4.json",
   "src/data/character/parkFold.json",
@@ -336,6 +342,8 @@ const FILES = [
   "src/data/character/parkKneeHug.json",
   "src/data/character/parkOpen.json",
   "src/data/character/parkSide.json",
+  "src/data/character/parkToePull.json",
+  "src/data/character/parkToes.json",
   "src/data/character/parkTwist.json",
   "src/data/character/plank.json",
   "src/data/character/pogo.json",
