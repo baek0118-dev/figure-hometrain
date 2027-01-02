@@ -9,6 +9,7 @@ import { createTimer } from '../../engine/timer.js';
 import { cueFor } from '../../engine/cues.js';
 import { STICKMAN_CSS, poseSvg } from '../components/stickman.js';
 import { createFigure } from '../components/figure.js';
+import { mountPlaylist } from '../components/playlist.js';
 import { UI, motionFactor, repDisplay, phaseOf, READY_SEC } from '../uiconfig.js';
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
@@ -34,6 +35,8 @@ const LAYOUT_CSS = `
   .pl-top { min-height: 72px; }
   .pl-strip { position: relative; z-index: 40; flex: 1; min-width: 0; display: flex; gap: 8px; overflow-x: auto; padding: 4px; scrollbar-width: none; }
   .pl-strip::-webkit-scrollbar { display: none; }
+  .pl-song { max-width: 180px; } .pl-song .ico { flex: none; }
+  .pl-list { position: absolute; z-index: 45; top: 76px; right: 24px; width: 360px; max-width: calc(100% - 24px); max-height: min(60%, 460px); overflow-y: auto; }
   .pl-chip { flex: none; height: 56px; padding: 0 14px 0 6px; border-radius: 16px; display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 600; white-space: nowrap; color: var(--muted); }
   .pl-chip svg { width: 44px; height: 44px; flex: none; }
   .pl-chip .ico { display: none; color: var(--accent); }
@@ -64,6 +67,7 @@ const LAYOUT_CSS = `
     .pl-line.is-list { font-size: clamp(24px, 4.4vw, 38px); }
     .pl-top { flex-wrap: wrap; padding-top: 8px; }
     .pl-strip { order: 9; flex: 1 0 100%; }
+    .pl-song { max-width: 40%; } .pl-list { top: 76px; right: 12px; }
     .pl-where { flex: 1; }
     .pl-side { padding: 6px; }
     .pl-num { max-width: 240px; }
@@ -86,6 +90,7 @@ const LAYOUT_CSS = `
     .pl-line { font-size: ${UI.short.lineFont}px; }
     .pl-line.is-list { font-size: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; }
     .pl-top { min-height: 48px; }
+    .pl-song { max-width: 110px; } .pl-list { top: 50px; right: 12px; max-height: calc(100% - 58px); }
     .pl-chip { height: 40px; padding: 0 6px; gap: 2px; } .pl-chip svg { width: 32px; height: 32px; } .pl-chip .ico svg { width: 16px; height: 16px; } .pl-chip b { display: none; }
     .pl-side { padding: 4px 8px; }
     .pl-num { height: 100%; width: auto; max-width: 100%; }
@@ -113,6 +118,7 @@ export function mountPlayer(el, { store, repo, local, audio, wake, media, today,
       ${backBtn('quit', 'relative z-40')}
       <button data-action="pause" class="h-12 short:h-10 w-12 shrink-0 rounded-xl bg-surface2 text-xl flex items-center justify-center" aria-label="일시정지">${icon('pause')}</button>
       <div data-ref="strip" class="pl-strip" aria-label="오늘 운동"></div>
+      <button data-action="mlist" data-ref="song" class="pl-song hidden h-12 short:h-10 px-3 rounded-xl bg-surface2 text-[15px] font-semibold flex items-center gap-2 min-w-0 shrink-0"></button>
       <div data-ref="where" class="pl-where text-[15px] font-semibold text-muted nums whitespace-nowrap truncate"></div>
     </div>
     <div data-ref="banner" class="hidden mx-6 portrait:mx-3 mb-2 px-4 py-2 short:py-1 rounded-xl text-base short:text-sm font-semibold bg-prep text-onprep text-center"></div>
@@ -153,6 +159,7 @@ export function mountPlayer(el, { store, repo, local, audio, wake, media, today,
       </button>
     </div>
     <div data-ref="veil" class="pl-veil"></div>
+    <div data-ref="songs" role="group" aria-label="재생 목록" class="pl-list hidden rounded-3xl bg-surface shadow-2xl p-3"></div>
     <div data-ref="paused" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center gap-8" style="background:color-mix(in srgb, var(--bg) 94%, transparent)">
       <div class="kicker">Paused</div>
       <div class="text-5xl portrait:text-4xl font-bold tracking-tight text-center px-4">그만할까?</div>
@@ -162,6 +169,7 @@ export function mountPlayer(el, { store, repo, local, audio, wake, media, today,
     </div>`;
   const $ = r => el.querySelector(`[data-ref="${r}"]`);
   const btn = a => el.querySelector(`[data-action="${a}"]`);
+  const songList = music && mountPlaylist({ button: $('song'), panel: $('songs'), music });
 
   function banner(text, ms = 5000) {
     const b = $('banner');
@@ -465,6 +473,7 @@ export function mountPlayer(el, { store, repo, local, audio, wake, media, today,
     timer = null;
     figure?.stop();
     phase = null; onPhase?.();
+    songList?.close();
     music?.stop(); voice?.stop();
     dropClip();
     wake.release();
@@ -559,12 +568,14 @@ export function mountPlayer(el, { store, repo, local, audio, wake, media, today,
     const act = b.dataset.action;
     if (act === 'next') goNext();
   });
-  const pause = () => { setHeld(false); timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); };
+  const pause = () => { songList?.close(); setHeld(false); timer.pause(); music?.pause(); figure?.stop(); $('paused').classList.remove('hidden'); };
   const resume = () => { timer.resume(); music?.resume(); $('paused').classList.add('hidden'); playFigure(true); };
-  // 뒤로: 멈추고 묻는다. 묻는 화면에서 또 누르면 계속
-  const back = () => { if (!timer) return; if ($('paused').classList.contains('hidden')) pause(); else resume(); };
+  // 뒤로: 재생 목록이 열려 있으면 그것부터 닫고, 아니면 멈추고 묻는다. 묻는 화면에서 또 누르면 계속
+  const back = () => { if (!timer || songList?.close()) return; if ($('paused').classList.contains('hidden')) pause(); else resume(); };
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-action]');
+    if (b && timer && songList?.act(b.dataset)) return;
+    if (songList && !e.target.closest('[data-ref="songs"], [data-action="quit"]')) songList.close(); // 목록 밖을 누르면 닫힌다
     if (!b || !timer) return;
     const act = b.dataset.action;
     if (act === 'pause') pause();

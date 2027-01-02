@@ -52,7 +52,7 @@ export function mountSongs(el, { music, win = globalThis, duration = videoDurati
     return `<div class="flex items-center gap-3 flex-wrap py-3 border-t border-line first:border-t-0">
       <button data-action="uplay" data-id="${id}" class="${BTN} bg-surface2 flex items-center gap-2">${icon(live ? 'pause' : 'play')}${live ? '멈춤' : '들어 보기'}</button>
       <div class="flex-1 min-w-[150px]"><div class="text-xl font-bold break-words">${name}</div><div class="text-base text-muted nums">${s.durationSec ? mmss(s.durationSec) : ''}</div></div>
-      ${on ? `<div class="h-14 short:h-11 px-3 flex items-center gap-2 text-lg font-bold text-accent">${icon('check')}운동 음악</div>` : `<button data-action="upick" data-id="${id}" class="${BTN} bg-surface2">이 곡 틀기</button>`}
+      ${on ? `<div class="h-14 short:h-11 px-3 flex items-center gap-2 text-lg font-bold text-accent">${icon('check')}${list.length > 1 ? '시작 곡' : '운동 음악'}</div>` : `<button data-action="upick" data-id="${id}" class="${BTN} bg-surface2">이 곡부터</button>`}
       <button data-action="uedit" data-id="${id}" aria-label="${name} 이름 바꾸기" class="${BTN} bg-surface2">${icon('edit')}</button>
       <button data-action="udel" data-id="${id}" aria-label="${name} 지우기" class="${BTN} bg-surface2">${icon('x')}</button></div>`;
   };
@@ -67,32 +67,39 @@ export function mountSongs(el, { music, win = globalThis, duration = videoDurati
         ${msg ? `<div role="status" class="text-lg font-semibold ${msg.startsWith('!') ? 'text-[color:var(--prep)]' : 'text-accent'}">${esc(msg.replace(/^!/, ''))}</div>` : ''}
         ${list.length ? `<div>${list.map(row).join('')}</div>` : `<ol class="flex flex-col gap-2 text-xl font-semibold">${how.map((t, i) => `<li>${i + 1}. ${t}</li>`).join('')}</ol>`}
         <div class="flex items-center gap-3 flex-wrap">
-          ${busy ? `<div class="${BTN} bg-surface2 flex items-center">곡을 넣는 중이에요</div>` : `<label class="${BTN} bg-accent text-white flex items-center gap-2 cursor-pointer">${icon('plus')}곡 가져오기<input type="file" accept="${ACCEPT}" data-action="ufile" class="hidden"></label>`}
+          ${busy ? `<div class="${BTN} bg-surface2 flex items-center">곡을 넣는 중이에요</div>` : `<label class="${BTN} bg-accent text-white flex items-center gap-2 cursor-pointer">${icon('plus')}곡 가져오기<input type="file" accept="${ACCEPT}" data-action="ufile" multiple class="hidden"></label>`}
           ${!list.length ? '' : chosen ? `<button data-action="upick" data-id="" class="${BTN} bg-surface2">음악 없이 운동하기</button>` : '<div class="text-lg font-semibold text-muted">지금은 음악 없이 운동해요</div>'}
         </div>
+        ${list.length > 1 && chosen ? '<div class="text-base text-muted">시작 곡부터 차례로 이어서 나와요. 순서와 랜덤은 운동할 때 위쪽 곡 이름을 눌러 바꿔요.</div>' : ''}
         <div class="text-base text-muted">곡은 이 기기에만 있어요. 원래 곡은 작곡 앱에 남겨 두세요.</div>
       </div></div>`;
     const box = el.querySelector('[data-ref="scroll"]');
     if (box && y) box.scrollTop = y;
   }
 
-  async function bring(f) {
-    if (busy) return;
-    hush();
-    if (f.size > MAX_MB * MB) { msg = `!음악 파일이 너무 커요(${fmtMB(f.size)})`; render(); return; }
-    busy = true; msg = ''; render();
+  // 못 넣었으면 그 까닭을 돌려준다
+  async function addOne(f) {
+    if (f.size > MAX_MB * MB) return `음악 파일이 너무 커요(${fmtMB(f.size)})`;
     try {
       const durationSec = await duration(f);
-      if (!durationSec) msg = '!이 파일은 틀 수 없어요. 다른 음악을 골라 주세요';
-      else {
-        const name = songName(f.name);
-        await music.add({ blob: f, name, durationSec });
-        msg = `"${name}" 곡을 넣었어요`;
-      }
+      if (!durationSec) return '이 파일은 틀 수 없어요. 다른 음악을 골라 주세요';
+      await music.add({ blob: f, name: songName(f.name), durationSec });
     } catch (e) {
-      msg = e?.name === 'QuotaExceededError' ? '!저장 공간이 부족해요. 안 듣는 곡을 지우고 다시 해 주세요'
-        : '!잘 안 됐어요. 다시 해 보고, 또 안 되면 앱을 껐다 켜 주세요';
+      return e?.name === 'QuotaExceededError' ? '저장 공간이 부족해요. 안 듣는 곡을 지우고 다시 해 주세요'
+        : '잘 안 됐어요. 다시 해 보고, 또 안 되면 앱을 껐다 켜 주세요';
     }
+  }
+  async function bring(files) {
+    if (busy) return;
+    hush();
+    busy = true; msg = ''; render();
+    const done = [], bad = [];
+    for (const f of files) {
+      const why = await addOne(f), name = songName(f.name);
+      if (why) bad.push(files.length > 1 ? `"${name}": ${why}` : why); else done.push(name);
+    }
+    const ok = !done.length ? '' : files.length > 1 ? `${done.length}곡을 넣었어요` : `"${done[0]}" 곡을 넣었어요`;
+    msg = (bad.length ? '!' : '') + [ok, ...bad].filter(Boolean).join('. ');
     busy = false;
     await refresh().catch(render);
   }
@@ -105,8 +112,8 @@ export function mountSongs(el, { music, win = globalThis, duration = videoDurati
 
   el.addEventListener('input', e => { if (open && e.target.dataset.ref === 'uname') text = e.target.value; });
   el.addEventListener('change', e => {
-    const f = open && e.target.dataset.action === 'ufile' && e.target.files?.[0];
-    if (f) bring(f);
+    const files = open && e.target.dataset.action === 'ufile' ? [...e.target.files ?? []] : []; // 다시 그리기 전에 옮겨 담는다
+    if (files.length) bring(files);
   });
   el.addEventListener('cancel', e => { if (e.target.dataset.action === 'ufile') render(); });
   el.addEventListener('click', async e => {
