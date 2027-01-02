@@ -42,6 +42,56 @@ function hold(root, n, grip) {
   return p.addScaledVector(axis, 0.06).toArray();
 }
 
+const BLADE = 0.034; // 스케이트 날 높이(m)
+function scratches() {
+  const c = document.createElement('canvas'); c.width = c.height = 1024;
+  const x = c.getContext('2d'); let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  x.fillStyle = '#e6f1f8'; x.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 130; i++) {
+    const a = rnd() * 7, r = 60 + rnd() * 380, px = rnd() * 1024, py = rnd() * 1024, end = a + 0.3 + rnd() * 0.9;
+    x.strokeStyle = i % 3 ? 'rgba(255,255,255,.9)' : 'rgba(150,182,205,.5)'; x.lineWidth = 1 + rnd() * 1.6;
+    for (const ox of [-1024, 0, 1024]) for (const oy of [-1024, 0, 1024]) { x.beginPath(); x.arc(px + ox, py + oy, r, a, end); x.stroke(); } // 이음매 없이
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(20, 20); t.anisotropy = 8;
+  return t;
+}
+/** 두 발에 날을 달고, 얼음에 닿은 자리를 미리 따라가 자국 띠를 만듦. upTo[k] = k번째 장면(1/30초)까지 그릴 점 수 */
+function skateMarks({ root, update, duration }) {
+  root.updateMatrixWorld(true);
+  const marks = [['L', 0x1d9e75], ['R', 0xd85a30]].map(([n, color]) => { // 신발 끈과 같은 색: 왼발 초록, 오른발 주황
+    const foot = root.getObjectByName('foot' + n), toe = root.getObjectByName('toe' + n);
+    const ahead = foot.worldToLocal(toe.getWorldPosition(new THREE.Vector3())).setY(0).normalize();
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.007, BLADE, 0.2), new THREE.MeshStandardMaterial({ color: 0x8fa3b5, roughness: 0.35, metalness: 0.3 }));
+    blade.name = 'blade' + n; blade.castShadow = true; blade.position.set(0, -0.076 - BLADE / 2, 0).addScaledVector(ahead, 0.03); blade.rotation.y = Math.atan2(ahead.x, ahead.z);
+    foot.add(blade);
+    return { blade, color, pts: [], index: [], upTo: [], last: null };
+  });
+  const end = [-0.1, 0, 0.1].map(z => new THREE.Vector3(0, -BLADE / 2, z)), p = new THREE.Vector3();
+  for (let k = 0; k <= duration * 30 + 0.5; k++) {
+    update(k / 30); root.updateMatrixWorld(true);
+    for (const m of marks) {
+      const low = Math.min(...end.map(e => m.blade.localToWorld(p.copy(e)).y)); m.blade.localToWorld(p.copy(end[1]));
+      if (low > -BLADE + 0.016) m.last = null;
+      else if (!m.last) m.last = { x: p.x, z: p.z, join: false };
+      else {
+        const dx = p.x - m.last.x, dz = p.z - m.last.z, d = Math.hypot(dx, dz);
+        if (d > 0.012) {
+          const nx = -dz / d * 0.007, nz = dx / d * 0.007, y = -BLADE + 0.004;
+          if (!m.last.join) m.pts.push(m.last.x + nx, y, m.last.z + nz, m.last.x - nx, y, m.last.z - nz);
+          const i = m.pts.length / 3; m.pts.push(p.x + nx, y, p.z + nz, p.x - nx, y, p.z - nz); m.index.push(i - 2, i - 1, i, i, i - 1, i + 1);
+          m.last = { x: p.x, z: p.z, join: true };
+        }
+      }
+      m.upTo.push(m.index.length);
+    }
+  }
+  return marks.map(({ pts, index, upTo, color }) => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); geo.setIndex(index);
+    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })); line.frustumCulled = false;
+    return { line, upTo };
+  });
+}
+
 export function createProps(scene, floor) {
   const mat = (color, roughness = 0.6, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...extra });
   const mesh = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; return o; };
@@ -100,11 +150,16 @@ export function createProps(scene, floor) {
       inner.add(door); g.add(inner); g.userData = { inner, door };
       return g;
     },
+    ice() { // 스케이트장 얼음과 두 발의 날 자국
+      const g = new THREE.Group(), sheet = new THREE.Mesh(new THREE.CircleGeometry(40, 96).rotateX(-Math.PI / 2), mat(0xffffff, 0.45, { map: scratches(), fog: false }));
+      sheet.receiveShadow = true; sheet.position.y = -BLADE; g.userData.sheet = sheet; g.add(sheet);
+      return g;
+    },
   };
   const made = {};
   let cur = {};
 
-  function place(move, flip) {
+  function place(move, flip, actor) {
     cur = move; const sx = flip ? -1 : 1;
     for (const k of Object.keys(make)) {
       if (move[k] && !made[k]) { made[k] = make[k](); scene.add(made[k]); }
@@ -124,11 +179,21 @@ export function createProps(scene, floor) {
     }
     floor.position.y = move.tramp ? -0.32 : move.rear ? -0.33 : 0;
     floor.material.map.offset.y = 0;
+    floor.visible = !move.ice;
+    if (move.ice) {
+      const d = actor.root.userData; d.marks ??= skateMarks(actor);
+      for (const o of made.ice.children.slice(1)) { made.ice.remove(o); o.geometry.dispose(); o.material.dispose(); } // 다시 보이면 three 가 다시 올림
+      made.ice.add(...d.marks.map(m => m.line));
+    }
   }
 
   // 몸이 움직인 뒤에 부름. sec = 동작 시각, elapsed = 처음부터 지난 시간(바닥 흐름용)
   function update(root, sec, elapsed) {
     const at = name => root.getObjectByName(name).getWorldPosition(v).toArray();
+    if (cur.ice) {
+      made.ice.userData.sheet.material.color.copy(floor.material.color); // 밤 테마
+      for (const { line, upTo } of root.userData.marks) line.geometry.setDrawRange(0, upTo[Math.min(upTo.length - 1, Math.floor(sec * 30))]);
+    }
     if (cur.walk) floor.material.map.offset.y = (-cur.walk * elapsed * floor.material.map.repeat.y / FLOOR_SIZE) % 1;
     if (cur.pad) { root.getObjectByName('footR').getWorldQuaternion(q); v.set(0, 0, 1).applyQuaternion(q); made.pad.rotation.y = Math.atan2(v.x, v.z); }
     if (cur.tramp) {

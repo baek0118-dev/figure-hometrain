@@ -102,7 +102,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     };
     const rows = VIDEO_CATS.map(cat => `<div class="kicker mt-3">${CAT_KO[cat]}</div>` + ex4video.filter(e => e.category === cat).map(e => row(e)).join('')).join('');
     const study = `<div class="text-xl font-bold mt-3">급수별 동작 영상</div>
-      <div class="text-base text-muted">급수를 누르면 영상마다 올릴 자리가 나와요. 한꺼번에 올릴 때는 파일 이름을 자리에 적힌 이름(예: waltz-1.mp4)으로 해 주세요. 영상 하나는 ${MAX_MB}MB까지예요.</div>
+      <div class="text-base text-muted">급수를 누르면 영상마다 올릴 자리가 나와요. 한꺼번에 올릴 때는 편집 목록의 파일 이름(예: 41 왈츠 점프 - 단계별 설명.mp4)이나 자리에 적힌 이름(예: waltz-1.mp4)으로 해 주세요. 묶음 파일(zip)은 급수마다 하나씩 나눠 올리면 좋아요. 영상 하나는 ${MAX_MB}MB까지예요.</div>
       <div class="flex flex-wrap gap-2">${VIDEO_LEVELS.map(l => {
         const all = STUDY_CLIPS.filter(x => x.level === l.key);
         return `<button data-action="studyLevel" data-level="${l.key}" aria-expanded="${l.key === studyLevel}" class="h-12 px-4 rounded-xl text-base font-semibold ${l.key === studyLevel ? 'bg-accent text-white' : 'bg-surface2'}">${l.t} <span class="nums">${all.filter(x => byEx[x.id]).length}/${all.length}</span></button>`;
@@ -444,7 +444,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         if (!/\.zip$/i.test(f.name)) { files.push({ name: f.name, size: f.size, open: () => f }); continue; }
         try { files.push(...await listZip(f)); } catch { badZip++; }
       }
-      const { matched, skipped } = matchClipFiles(files.map(f => f.name), new Set([...ex4video, ...STUDY_CLIPS].map(x => x.id)));
+      const { matched, skipped } = matchClipFiles(files.map(f => f.name), new Set([...ex4video, ...STUDY_CLIPS].map(x => x.id)), STUDY_CLIPS);
       let ok = 0, big = 0, failed = 0, full = false;
       for (const [i, m] of matched.entries()) {
         bulkBusy = `${i + 1}/${matched.length}`; render();
@@ -465,7 +465,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
       t.value = '';
       if (ok) onVideoChanged?.();
       const n = r => skipped.filter(x => x.reason === r).length;
-      flash([`영상 ${ok}개 저장`, n('alt') && `대안 ${n('alt')}개 건너뜀`, n('noid') && `번호 없는 ${n('noid')}개 건너뜀`, n('dup') && `같은 번호 ${n('dup')}개는 마지막 것만`, big && `${big}개는 너무 커서 뺌`, badZip && `묶음 파일 ${badZip}개는 못 열었어요. 다시 받아 주세요`, full ? '저장 공간이 부족해서 멈췄어요' : failed && `${failed}개는 못 읽었어요`].filter(Boolean).join(' · '), 10000);
+      flash([`영상 ${ok}개 저장`, n('alt') && `대안 ${n('alt')}개 건너뜀`, n('noid') && `이름이 안 맞는 ${n('noid')}개 건너뜀`, n('dup') && `같은 번호 ${n('dup')}개는 마지막 것만`, big && `${big}개는 너무 커서 뺌`, badZip && `묶음 파일 ${badZip}개는 못 열었어요. 다시 받아 주세요`, full ? '저장 공간이 부족해서 멈췄어요' : failed && `${failed}개는 못 읽었어요`].filter(Boolean).join(' · '), 10000);
       refreshClips();
     }
     if (t.dataset.action === 'import' && t.files?.[0]) {

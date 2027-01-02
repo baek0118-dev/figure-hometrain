@@ -91,8 +91,8 @@ export function createCharacterViewer(container) {
     let m = models.get(key);
     if (!m) {
       const data = await readMove(move.file).catch(() => new Promise(ok => setTimeout(ok, 500)).then(() => readMove(move.file))); // 잠깐 끊긴 것이면 한 번 더
-      const made = build(flip ? mirrorMotion(data) : data);
-      m = { made, path: pathOf(made) };
+      m = models.get(key); // 받는 사이 다른 부름이 먼저 만들었으면 그것을 쓴다
+      if (!m) { const made = build(flip ? mirrorMotion(data) : data); m = { made, path: pathOf(made) }; }
     }
     models.delete(key); models.set(key, m);
     for (const [id, old] of models) if (models.size > MAX_MODELS && old !== m && old !== cur?.model) { disposeTree(old.made.root); models.delete(id); }
@@ -124,7 +124,7 @@ export function createCharacterViewer(container) {
     if (!alive()) return;
     if (cur?.move.poseId !== move.poseId || cur.flip !== flip) { az = flip ? -move.view : move.view; elv = move.elev ?? 6; }
     if (cur) scene.remove(cur.model.made.root);
-    cur = { model, move, flip }; scene.add(model.made.root); props.place(move, flip);
+    cur = { model, move, flip }; scene.add(model.made.root); props.place(move, flip, model.made);
     let past = 0, last = performance.now(), cycle = 0, slowFrames = 0;
     const run = timer = {}; // stop() 뒤나 새 동작이 시작된 뒤에는 이어 그리지 않게
     const tick = () => {

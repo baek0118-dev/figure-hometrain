@@ -6,6 +6,8 @@ import { COMICS, COMIC_PARTS } from '../../data/study/comics.js';
 import { TOPICS, CARDS, QUIZ } from '../../data/study/study.js';
 import { STORIES } from '../../data/stories.js';
 import { VIDEO_LEVELS } from '../../data/study/videos.js';
+import { skatingFor } from '../../data/skating.js';
+import { viewerTheme } from '../components/figure.js';
 import { GROUPS, UNCHECKED, clipsOf, groupOf, comicOf, needsCoach, nextCards, mark, clipIdOf } from '../../domain/study.js';
 
 const TABS = { guides: '글', videos: '영상', cards: '카드', quiz: '문제', comics: '만화', stories: '이야기' };
@@ -27,6 +29,7 @@ const row = (action, arg, text, sub = '') => `<button data-action="${action}" da
 const TALE_GROUPS = ['path', 'parents']; // 긴 이야기는 글 대신 이야기 탭에
 const episodes = Object.keys(COMICS);
 const panel = (k, i) => `src="assets/study/toon/${k}-${i}.webp" width="780" height="${i > 4 ? 630 : 624}"`;
+const SLOW = `<button data-action="slow" aria-pressed="false" class="${PLAIN} aria-pressed:bg-go aria-pressed:text-ongo">느리게 보기</button>`;
 const videoItem = key => VIDEO_LEVELS.flatMap(l => l.groups).flatMap(g => g.items).find(x => x.key === key);
 
 export function mountStudy(el, { store, local, media, leave = () => store.set({ screen: 'menu' }) }) {
@@ -98,12 +101,17 @@ export function mountStudy(el, { store, local, media, leave = () => store.set({ 
       const marks = fits ? scenes : [];
       const src = `https://www.youtube-nocookie.com/embed/${id}?start=${from}&end=${to}&enablejsapi=1&playsinline=1&rel=0`;
       return `<div class="max-w-4xl mx-auto"><h1 tabindex="-1" class="text-[28px] font-bold tracking-tight">${x.t}</h1><p class="mb-4 text-lg text-muted">${x.d}</p>
+        ${skatingFor(x.key) ? `<div class="mb-4">${chips('videoShow', [['film', '동영상'], ['doll', '캐릭터']], view.doll ? 'doll' : 'film')}</div>` : ''}
+        ${view.doll ? `<div data-doll class="relative overflow-hidden w-full aspect-video narrow:aspect-square rounded-2xl bg-surface2"><p role="status" class="p-6 text-lg">캐릭터를 불러오고 있어요.</p></div>
+          <div class="mt-4">${SLOW}</div>
+          <p class="mt-4 text-[15px] text-muted">동작의 순서와 모양을 보여 줘요. 끌어서 돌려 볼 수 있어요. 얼음 위 초록 선은 왼발, 주황 선은 오른발이 지나간 자리예요. 자세한 자세는 동영상과 코치님 설명을 따라요.</p>
+          ${x.guide ? `<div class="mt-4">${btn('guide', x.guide, `설명 읽기: ${GUIDES[x.guide].t}`)}</div>` : ''}</div>` : `
         ${x.v.length > 1 ? `<div class="mb-4">${chips('videoPick', x.v.map((v, i) => [i, `${i + 1}. ${esc(v[3])}`]), view.i)}</div>` : ''}
         ${mine ? `<video src="${mine.url}" playsinline controls preload="metadata" aria-label="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2"></video>` : navigator.onLine === false ? '<p role="status" class="rounded-2xl bg-surface2 px-4 py-6 text-lg">인터넷에 연결되면 영상을 볼 수 있어요.</p>'
           : `<iframe src="${src}" title="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}
-        ${!mine && navigator.onLine === false ? '' : `<div class="mt-4 flex flex-wrap gap-2.5">${marks[0]?.[0] === from ? '' : btn('seek', from, '처음부터')}${marks.map(([s, t]) => btn('seek', s, `<span class="nums text-muted mr-2">${clock(mine ? s - from : s)}</span>${esc(t)}`)).join('')}<button data-action="slow" aria-pressed="false" class="${PLAIN} aria-pressed:bg-go aria-pressed:text-ongo">느리게 보기</button></div>`}
+        ${!mine && navigator.onLine === false ? '' : `<div class="mt-4 flex flex-wrap gap-2.5">${marks[0]?.[0] === from ? '' : btn('seek', from, '처음부터')}${marks.map(([s, t]) => btn('seek', s, `<span class="nums text-muted mr-2">${clock(mine ? s - from : s)}</span>${esc(t)}`)).join('')}${SLOW}</div>`}
         <p class="mt-4 text-[15px] text-muted">${mine ? '직접 올린 영상이에요.' : `${clock(from)}부터 ${clock(to)}까지 필요한 부분만 나와요.`}${lang === 'en' ? ' 영어로 설명하는 영상이에요.' : ''}${channel ? ` 만든 곳: ${esc(channel)}` : ''}</p>
-        <div class="mt-4 flex flex-wrap gap-3">${x.guide ? btn('guide', x.guide, `설명 읽기: ${GUIDES[x.guide].t}`) : ''}<a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" class="${PLAIN} inline-flex items-center">유튜브에서 전체 보기</a></div></div>`;
+        <div class="mt-4 flex flex-wrap gap-3">${x.guide ? btn('guide', x.guide, `설명 읽기: ${GUIDES[x.guide].t}`) : ''}<a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" class="${PLAIN} inline-flex items-center">유튜브에서 전체 보기</a></div></div>`}`;
     },
 
     cards: () => {
@@ -186,10 +194,33 @@ export function mountStudy(el, { store, local, media, leave = () => store.set({ 
       <div data-body class="flex-1 min-h-0 scroll-y px-6 portrait:px-4 pt-3 pb-10">${pages[view.page]()}</div>`;
     el.querySelector('[data-body]').scrollTop = top;
     el.querySelector('[data-focus], h1[tabindex]')?.focus({ preventScroll: true });
+    doll?.stop();
+    if (view.doll) showDoll();
   }
   const body = () => el.querySelector('[data-body]').scrollTop;
   const go = next => { stack.push([view, body()]); view = next; render(); };
   const swap = (next, top) => { view = next; render(top); };
+
+  // 캐릭터: 화면은 하나만 만들어 두고 자리만 옮긴다
+  let doll = null, dollBox, turn = 0;
+  async function showDoll(slow = 1) {
+    const at = view, n = ++turn, alive = () => n === turn && view === at && store.get().screen === 'study';
+    try {
+      const { createCharacterViewer } = await import('../three/character-viewer.js');
+      if (!alive()) return;
+      if (!doll) {
+        dollBox = document.createElement('div');
+        dollBox.className = 'absolute inset-0';
+        doll = createCharacterViewer(dollBox);
+      }
+      doll.setTheme(viewerTheme(document.body.dataset.theme));
+      await doll.show(skatingFor(at.key), { slow, alive });
+      if (alive()) el.querySelector('[data-doll]').replaceChildren(dollBox);
+    } catch (e) {
+      console.warn('캐릭터를 못 그림', e);
+      if (alive()) el.querySelector('[data-doll] p')?.replaceChildren(navigator.onLine === false ? '인터넷에 연결되면 캐릭터를 볼 수 있어요.' : '캐릭터를 불러오지 못했어요. 동영상으로 봐 주세요.');
+    }
+  }
 
   // 직접 올린 영상이 있으면 유튜브 대신 그것을 보여 준다. 주소는 한 번에 하나만 쥔다
   let mineUrl = null;
@@ -216,6 +247,7 @@ export function mountStudy(el, { store, local, media, leave = () => store.set({ 
     videoLevel: level => swap({ page: 'videos', level }, 0),
     video: key => openVideo(key, 0, go),
     videoPick: i => openVideo(view.key, +i, next => swap(next, body())),
+    videoShow: k => swap({ ...view, doll: k === 'doll' }, body()),
     seek(s) { // seekTo 는 끝나는 시각을 풀어 버려서 구간째 다시 부른다
       const [videoId, from, endSeconds] = videoItem(view.key).v[view.i];
       const own = el.querySelector('video');
@@ -226,6 +258,7 @@ export function mountStudy(el, { store, local, media, leave = () => store.set({ 
     slow() {
       const on = !isSlow();
       el.querySelector('[data-action="slow"]').setAttribute('aria-pressed', on);
+      if (view.doll) { showDoll(on ? 2 : 1); return; }
       const own = el.querySelector('video');
       if (own) own.playbackRate = on ? 0.5 : 1; else player('setPlaybackRate', on ? 0.5 : 1);
     },
@@ -258,6 +291,7 @@ export function mountStudy(el, { store, local, media, leave = () => store.set({ 
   });
   store.subscribe((st, prev) => {
     if (st.screen === 'study' && prev.screen !== 'study') { view = { page: 'guides' }; stack = []; render(); }
+    if (st.screen !== 'study' && prev.screen === 'study') doll?.stop();
   });
   return { isOpen: () => !!stack?.length, back: () => act.back() };
 }
