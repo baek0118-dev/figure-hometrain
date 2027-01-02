@@ -6,9 +6,10 @@ import { icon } from './icons.js';
 
 // 그림은 동작마다 화면에 담는 높이(tall)만큼 멀리서 찍었다 → tall 을 곱해야 키가 서로 맞는다.
 // --s 는 화면 크기별 배율(부모가 정함). shortcut: 그림 파일 크기를 몰라도 되게 zoom 을 쓴다.
+// 움직이는 그림은 정지 그림의 0.4배로 찍어 0.4x 로 알린다. 움직임 줄이기 설정이거나 못 읽으면 정지 그림(0.4x 배율이 남지 않게 img 를 새로 바꿈).
 export const pic = (id, cls = '') => {
   const ex = byId(id);
-  return `<img src="characters/${id}.webp" alt="${esc(ex.name)}" draggable="false" class="max-w-none pointer-events-none ${cls}" style="zoom:calc(var(--s) * ${characterFor(ex.poseId).tall})">`;
+  return `<picture class="contents"><source media="(prefers-reduced-motion: no-preference)" srcset="characters/move/${id}.webp 0.4x"><img loading="lazy" src="characters/${id}.webp" alt="${esc(ex.name)}" draggable="false" onerror="this.removeAttribute('onerror');this.parentElement.replaceWith(this.cloneNode())" class="max-w-none max-h-full pointer-events-none ${cls}" style="zoom:calc(var(--s) * ${characterFor(ex.poseId).tall})"></picture>`;
 };
 
 export const PURPLE = 'w-full h-[88px] short:h-14 rounded-2xl bg-go text-ongo text-3xl short:text-xl font-bold flex items-center justify-center gap-3 active:scale-[.99]';
@@ -43,7 +44,7 @@ export const changeView = (top, choices, current) => `
   <div class="shrink-0 relative [--s:.28] short:[--s:.12] narrow:[--s:.18]">
     <div class="absolute left-0 -right-14 bottom-0 h-[76px] short:h-8 bg-surface2 border-t-2" style="border-color:var(--line)"></div>
     <div data-ref="row" data-view="change-top" class="relative overflow-x-auto"><div class="flex w-max min-w-full justify-around items-end px-3 pb-6 short:pb-1 h-[300px] short:h-[112px]">
-      ${top.map(e => `<button ${e.locked ? 'disabled' : `data-action="change" ${e.data}`} aria-label="${esc(byId(e.id).name)}" aria-current="${e.selected}" class="min-w-[64px] min-h-[64px] flex items-end justify-center ${e.selected ? '' : 'opacity-35'}">${pic(e.id)}</button>`).join('')}
+      ${top.map(e => `<button ${e.locked ? 'disabled' : `data-action="change" ${e.data}`} aria-label="${esc(byId(e.id).name)}" aria-current="${e.selected}" class="min-w-[64px] h-full flex items-end justify-center ${e.selected ? '' : 'opacity-35'}">${pic(e.id)}</button>`).join('')}
     </div></div>
   </div>
   <div data-ref="row" data-view="change" class="flex-1 min-h-0 overflow-x-auto overflow-y-hidden bg-surface [--s:.22] short:[--s:.13]">
