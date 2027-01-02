@@ -1,13 +1,14 @@
-// 피겨 공부 — 글·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제·읽은 만화는 이 기기에만 저장한다.
+// 피겨 공부 — 글·영상·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제·읽은 만화는 이 기기에만 저장한다.
 import { esc } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { GUIDES } from '../../data/study/guides.js';
 import { COMICS, COMIC_PARTS } from '../../data/study/comics.js';
 import { TOPICS, CARDS, QUIZ } from '../../data/study/study.js';
 import { STORIES } from '../../data/stories.js';
+import { VIDEO_LEVELS } from '../../data/study/videos.js';
 import { GROUPS, UNCHECKED, clipsOf, groupOf, comicOf, needsCoach, nextCards, mark } from '../../domain/study.js';
 
-const TABS = { guides: '글', cards: '카드', quiz: '문제', comics: '만화', stories: '이야기' };
+const TABS = { guides: '글', videos: '영상', cards: '카드', quiz: '문제', comics: '만화', stories: '이야기' };
 const FEET = '<p class="text-sm font-semibold text-center -mt-2 mb-4"><span style="color:var(--lf)">왼발(파랑)</span> <span class="ml-3" style="color:var(--rf)">오른발(빨강)</span></p>';
 const NOTE = '<p class="rounded-2xl bg-surface2 px-4 py-3 text-[15px] text-muted">코치 확인 전이에요. 자세는 코치 선생님 말씀을 먼저 따라 주세요.</p>';
 const PRIMARY = 'min-h-[56px] px-6 rounded-2xl bg-go text-ongo text-lg font-bold';
@@ -26,6 +27,7 @@ const row = (action, arg, text, sub = '') => `<button data-action="${action}" da
 const TALE_GROUPS = ['path', 'parents']; // 긴 이야기는 글 대신 이야기 탭에
 const episodes = Object.keys(COMICS);
 const panel = (k, i) => `src="assets/study/toon/${k}-${i}.webp" width="780" height="${i > 4 ? 630 : 624}"`;
+const videoItem = key => VIDEO_LEVELS.flatMap(l => l.groups).flatMap(g => g.items).find(x => x.key === key);
 const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 export function mountStudy(el, { store, local, leave = () => store.set({ screen: 'menu' }) }) {
@@ -81,6 +83,25 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
         <h2>아이에게는</h2><p>${g.kid}</p>
         ${more}
       </article>`;
+    },
+
+    videos: () => {
+      const level = VIDEO_LEVELS.find(l => l.key === view.level);
+      return `<div class="flex flex-col gap-5">${chips('videoLevel', VIDEO_LEVELS.map(l => [l.key, l.t]), level.key)}
+        <p class="rounded-2xl bg-surface2 px-4 py-3 text-[15px] text-muted">혼자 새로 시도하지 말고, 코치 선생님과 배운 동작만 얼음에서 연습해요.</p>
+        <div class="grid grid-cols-2 portrait:grid-cols-1 short:grid-cols-1 gap-x-10 gap-y-7">${level.groups.map(g => `<section><h2 class="text-xl font-bold mb-2">${g.t}</h2>${g.items.map(x => row('video', x.key, x.t, `영상 ${x.v.length}개`)).join('')}</section>`).join('')}</div></div>`;
+    },
+
+    video: () => {
+      const x = videoItem(view.key), [id, from, to, name, channel, lang, scenes] = x.v[view.i];
+      const src = `https://www.youtube-nocookie.com/embed/${id}?start=${from}&end=${to}&enablejsapi=1&playsinline=1&rel=0`;
+      return `<div class="max-w-4xl mx-auto"><h1 tabindex="-1" class="text-[28px] font-bold tracking-tight">${x.t}</h1><p class="mb-4 text-lg text-muted">${x.d}</p>
+        ${x.v.length > 1 ? `<div class="mb-4">${chips('videoPick', x.v.map((v, i) => [i, `${i + 1}. ${esc(v[3])}`]), view.i)}</div>` : ''}
+        ${navigator.onLine === false ? '<p role="status" class="rounded-2xl bg-surface2 px-4 py-6 text-lg">인터넷에 연결되면 영상을 볼 수 있어요.</p>'
+          : `<iframe src="${src}" title="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div class="mt-4 flex flex-wrap gap-2.5">${scenes[0]?.[0] === from ? '' : btn('seek', from, '처음부터')}${scenes.map(([s, t]) => btn('seek', s, `<span class="nums text-muted mr-2">${clock(s)}</span>${esc(t)}`)).join('')}<button data-action="slow" aria-pressed="false" class="${PLAIN} aria-pressed:bg-go aria-pressed:text-ongo">느리게 보기</button></div>`}
+        <p class="mt-4 text-[15px] text-muted">${clock(from)}부터 ${clock(to)}까지 필요한 부분만 나와요.${lang === 'en' ? ' 영어로 설명하는 영상이에요.' : ''}${channel ? ` 만든 곳: ${esc(channel)}` : ''}</p>
+        <div class="mt-4 flex flex-wrap gap-3">${x.guide ? btn('guide', x.guide, `설명 읽기: ${GUIDES[x.guide].t}`) : ''}<a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" class="${PLAIN} inline-flex items-center">유튜브에서 전체 보기</a></div></div>`;
     },
 
     cards: () => {
@@ -168,14 +189,30 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
   const go = next => { stack.push([view, body()]); view = next; render(); };
   const swap = (next, top) => { view = next; render(top); };
 
+  const player = (func, ...args) => el.querySelector('iframe')?.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+  const isSlow = () => el.querySelector('[data-action="slow"]').getAttribute('aria-pressed') === 'true';
+
   const act = {
     back() {
       if (!stack.length) return leave();
       const [v, top] = stack.pop();
       swap(v, top);
     },
-    tab: k => swap(k === 'cards' ? newCards() : k === 'quiz' ? quizFor('') : { page: k }),
+    tab: k => swap(k === 'cards' ? newCards() : k === 'quiz' ? quizFor('') : k === 'videos' ? { page: k, level: '2' } : { page: k }),
     guide: key => go({ page: 'guide', key }),
+    videoLevel: level => swap({ page: 'videos', level }, 0),
+    video: key => go({ page: 'video', key, i: 0 }),
+    videoPick: i => swap({ ...view, i: +i }, body()),
+    seek(s) { // seekTo 는 끝나는 시각을 풀어 버려서 구간째 다시 부른다
+      const [videoId, , endSeconds] = videoItem(view.key).v[view.i];
+      player('loadVideoById', { videoId, startSeconds: +s, endSeconds });
+      player('setPlaybackRate', isSlow() ? 0.5 : 1);
+    },
+    slow() {
+      const on = !isSlow();
+      el.querySelector('[data-action="slow"]').setAttribute('aria-pressed', on);
+      player('setPlaybackRate', on ? 0.5 : 1);
+    },
     comicPart: part => swap({ page: 'comics', part }, 0),
     comic: key => { save('read', key, true); go({ page: 'comic', key }); },
     comicTurn: key => { save('read', key, true); swap({ page: 'comic', key }); }, // 뒤로는 책장으로
