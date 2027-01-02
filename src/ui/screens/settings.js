@@ -1,9 +1,11 @@
 // 설정(엄마용) — 설계 §4.6. 내 영상, 소리, 화면·저소음, 기록(백업·다시 계산·초기화), AI.
 import { EXERCISES, byId } from '../../data/exercises.js';
 import { CATEGORIES } from '../../domain/validate.js';
-import { CAT_KO, PLACE_KO, esc } from '../format.js';
+import { CAT_KO, PLACE_KO, esc, clock } from '../format.js';
 import { matchClipFiles } from '../../domain/clipfiles.js';
 import { listZip } from '../../domain/zip.js';
+import { STUDY_CLIPS } from '../../domain/study.js';
+import { VIDEO_LEVELS } from '../../data/study/videos.js';
 import { icon, backBtn } from '../icons.js';
 import { MUSIC_KEY } from '../../engine/music.js';
 import { autoTrim } from '../../ai/autotrim.js';
@@ -26,6 +28,8 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
   const BY_KO = { ai: 'AI', rule: '자동', parent: '직접' };
   const VIDEO_CATS = ['warmup', ...CATEGORIES, 'cooldown', 'car', 'chair'];
   const ex4video = EXERCISES.filter(e => VIDEO_CATS.includes(e.category));
+  const studyClip = id => STUDY_CLIPS.find(x => x.id === id);
+  let studyLevel = ''; // 펼친 급수
 
   // 선물 정하기(관리자만) — 계획 2026-12-27-coupons-plan 4
   let giftDrawn = '';
@@ -83,24 +87,30 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     const byEx = Object.fromEntries(clips.map(c => [c.exerciseId, c]));
     const used = clips.reduce((s, c) => s + c.size, 0);
     const bar = est?.quota ? `<div class="text-lg text-muted">영상 ${fmtMB(used)} · 기기 저장 공간 ${fmtMB(est.usage ?? 0)} / ${fmtMB(est.quota)}</div>` : `<div class="text-lg text-muted">영상 ${fmtMB(used)}</div>`;
-    const rows = VIDEO_CATS.map(cat => `<div class="kicker mt-3">${CAT_KO[cat]}</div>` +
-      ex4video.filter(e => e.category === cat).map(e => {
+    const row = (e, study) => {
         const c = byEx[e.id];
-        const linked = c && map[e.id] === c.clipId;
+        const linked = c && (study || map[e.id] === c.clipId);
         return `<div class="min-h-16 py-2 rounded-2xl bg-surface2 px-4 flex flex-wrap items-center gap-3">
-          <div class="flex-1 min-w-[12rem] text-lg font-semibold truncate">${esc(e.name)}${linked ? ' <span class="text-base px-2 py-0.5 rounded-full bg-work text-onphase">내 영상</span>' : ''}</div>
+          <div class="flex-1 min-w-[12rem] text-lg font-semibold truncate">${esc(e.name)}${linked ? ' <span class="text-base px-2 py-0.5 rounded-full bg-work text-onphase">내 영상</span>' : ''}${study ? `<div class="text-base font-normal text-muted nums">${e.id} · 유튜브 ${clock(e.from)}~${clock(e.to)}</div>` : ''}</div>
           ${linked ? `<div class="text-base text-muted nums">${fmtMB(c.size)}${c.trim ? ` · 구간 ${c.trim.startSec}~${c.trim.endSec}초 ${BY_KO[c.trim.by] ?? ''}` : c.durationSec ? ` · ${Math.round(c.durationSec)}초` : ''}</div>
-            <button data-action="trim" data-clip="${c.clipId}" class="h-12 px-4 rounded-xl bg-surface text-base font-semibold">구간</button>
+            ${study ? '' : `<button data-action="trim" data-clip="${c.clipId}" class="h-12 px-4 rounded-xl bg-surface text-base font-semibold">구간</button>`}
             <button data-action="preview" data-clip="${c.clipId}" class="h-12 px-4 rounded-xl bg-surface text-base font-semibold">보기</button>
             <button data-action="delvideo" data-ex="${e.id}" data-clip="${c.clipId}" class="h-12 px-4 rounded-xl bg-surface text-base font-semibold">삭제</button>` : ''}
           <label class="h-12 px-4 rounded-xl bg-accent text-white text-base font-semibold flex items-center cursor-pointer">${linked ? '바꾸기' : '+ 영상 올리기'}
             <input type="file" accept="video/*" data-action="upload" data-ex="${e.id}" class="hidden"></label>
         </div>`;
-      }).join('')).join('');
+    };
+    const rows = VIDEO_CATS.map(cat => `<div class="kicker mt-3">${CAT_KO[cat]}</div>` + ex4video.filter(e => e.category === cat).map(e => row(e)).join('')).join('');
+    const study = `<div class="text-xl font-bold mt-3">급수별 동작 영상</div>
+      <div class="text-base text-muted">급수를 누르면 영상마다 올릴 자리가 나와요. 한꺼번에 올릴 때는 파일 이름을 자리에 적힌 이름(예: waltz-1.mp4)으로 해 주세요. 영상 하나는 ${MAX_MB}MB까지예요.</div>
+      <div class="flex flex-wrap gap-2">${VIDEO_LEVELS.map(l => {
+        const all = STUDY_CLIPS.filter(x => x.level === l.key);
+        return `<button data-action="studyLevel" data-level="${l.key}" aria-expanded="${l.key === studyLevel}" class="h-12 px-4 rounded-xl text-base font-semibold ${l.key === studyLevel ? 'bg-accent text-white' : 'bg-surface2'}">${l.t} <span class="nums">${all.filter(x => byEx[x.id]).length}/${all.length}</span></button>`;
+      }).join('')}</div>${STUDY_CLIPS.filter(x => x.level === studyLevel).map(x => row(x, true)).join('')}`;
     const bulk = `<label class="h-14 px-5 rounded-2xl bg-accent text-white text-lg font-bold flex items-center justify-center cursor-pointer">${bulkBusy ? `올리는 중… ${bulkBusy}` : '영상 한꺼번에 올리기'}
       <input type="file" accept="video/*,.zip,application/zip" multiple data-action="bulkupload" class="hidden"${bulkBusy ? ' disabled' : ''}></label>
       <div class="text-base text-muted">파일 이름 앞 번호(예: W01_…)로 동작을 찾아 넣어요. 영상을 모두 담은 묶음 파일(zip) 하나만 골라도 돼요. 내 영상이 있으면 유튜브 대신 그 영상이 나와요.</div>`;
-    return card('Videos', '운동별 내 시범 영상', `${bar}<div class="text-lg text-muted">30초 안쪽 짧은 영상이 좋아요. 올린 영상은 이 아이패드에만 저장돼요.</div>${bulk}${rows}`);
+    return card('Videos', '운동별 내 시범 영상', `${bar}<div class="text-lg text-muted">운동 영상은 30초 안쪽으로 짧은 것이 좋아요. 올린 영상은 이 아이패드에만 저장돼요.</div>${bulk}${study}${rows}`);
   }
 
   function usageLine() {
@@ -336,6 +346,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         break;
       }
       case 'closepreview': closePreview(); break;
+      case 'studyLevel': studyLevel = studyLevel === b.dataset.level ? '' : b.dataset.level; render(); break;
       case 'trim': openTrim(b.dataset.clip); break;
       case 'tclose': closeTrim(); break;
       case 'tsave':
@@ -409,12 +420,13 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
     if (t.dataset.action === 'tstart' && trimEd) { trimEd.start = Math.min(Number(t.value), trimEd.end - 1); render(); }
     if (t.dataset.action === 'tend' && trimEd) { trimEd.end = Math.max(Number(t.value), trimEd.start + 1); render(); }
     if (t.dataset.action === 'upload' && t.files?.[0]) {
-      const f = t.files[0];
-      if (f.size > MAX_MB * MB) { flash(`영상이 너무 커요(${fmtMB(f.size)}). 30초 안쪽으로 잘라 주세요`); return; }
-      if (f.size > WARN_MB * MB) flash(`큰 영상이에요(${fmtMB(f.size)}). 짧게 자르면 더 좋아요`);
+      const f = t.files[0], study = studyClip(t.dataset.ex);
+      if (f.size > MAX_MB * MB) { flash(`영상이 너무 커요(${fmtMB(f.size)}). ${study ? `${MAX_MB}MB 안쪽으로 줄여` : '30초 안쪽으로 잘라'} 주세요`); return; }
+      if (!study && f.size > WARN_MB * MB) flash(`큰 영상이에요(${fmtMB(f.size)}). 짧게 자르면 더 좋아요`);
       const durationSec = await videoDuration(f);
       try {
         const clipId = await (await media()).putClip({ exerciseId: t.dataset.ex, blob: f, durationSec });
+        if (study) { flash(`${study.name} 영상 저장!`); refreshClips(); return; }
         repo.saveSettings({ videoMap: { ...repo.settings().videoMap, [t.dataset.ex]: clipId } });
         onVideoChanged?.();
         flash(`${byId(t.dataset.ex).name} 영상 저장! 시범 구간 고르는 중…`);
@@ -432,7 +444,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
         if (!/\.zip$/i.test(f.name)) { files.push({ name: f.name, size: f.size, open: () => f }); continue; }
         try { files.push(...await listZip(f)); } catch { badZip++; }
       }
-      const { matched, skipped } = matchClipFiles(files.map(f => f.name), new Set(ex4video.map(x => x.id)));
+      const { matched, skipped } = matchClipFiles(files.map(f => f.name), new Set([...ex4video, ...STUDY_CLIPS].map(x => x.id)));
       let ok = 0, big = 0, failed = 0, full = false;
       for (const [i, m] of matched.entries()) {
         bulkBusy = `${i + 1}/${matched.length}`; render();
@@ -442,7 +454,7 @@ export function mountSettings(el, { store, repo, local, audio, media, ai, coach,
           const blob = await f.open();
           // 이미 시범 구간만 잘라 둔 영상이라 자동 구간 고르기(AI)는 하지 않는다
           const clipId = await (await media()).putClip({ exerciseId: m.exId, blob, durationSec: await videoDuration(blob) });
-          repo.saveSettings({ videoMap: { ...repo.settings().videoMap, [m.exId]: clipId } }); // 그사이 바뀐 연결을 지우지 않게 매번 새로 읽음
+          if (!studyClip(m.exId)) repo.saveSettings({ videoMap: { ...repo.settings().videoMap, [m.exId]: clipId } }); // 그사이 바뀐 연결을 지우지 않게 매번 새로 읽음
           ok++;
         } catch (err) {
           failed++;

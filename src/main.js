@@ -207,7 +207,7 @@ mountStart(screens.start, {
   },
 });
 mountRecords(screens.records, { store, repo, leave: () => leaveScreen() });
-const study = mountStudy(screens.study, { store, local, leave: () => leaveScreen() });
+const study = mountStudy(screens.study, { store, local, media: () => media(), leave: () => leaveScreen() });
 
 let mediaP = null;
 const media = () => (mediaP ??= createMediaStore(sandbox ? { dbName: 'yuha-test-media' } : {}));

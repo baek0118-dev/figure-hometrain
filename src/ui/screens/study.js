@@ -1,12 +1,12 @@
 // 피겨 공부 — 글·영상·카드·확인 문제·만화·이야기. 아이와 부모가 같이 본다. 외운 카드·틀린 문제·읽은 만화는 이 기기에만 저장한다.
-import { esc } from '../format.js';
+import { esc, clock } from '../format.js';
 import { icon, backBtn } from '../icons.js';
 import { GUIDES } from '../../data/study/guides.js';
 import { COMICS, COMIC_PARTS } from '../../data/study/comics.js';
 import { TOPICS, CARDS, QUIZ } from '../../data/study/study.js';
 import { STORIES } from '../../data/stories.js';
 import { VIDEO_LEVELS } from '../../data/study/videos.js';
-import { GROUPS, UNCHECKED, clipsOf, groupOf, comicOf, needsCoach, nextCards, mark } from '../../domain/study.js';
+import { GROUPS, UNCHECKED, clipsOf, groupOf, comicOf, needsCoach, nextCards, mark, clipIdOf } from '../../domain/study.js';
 
 const TABS = { guides: '글', videos: '영상', cards: '카드', quiz: '문제', comics: '만화', stories: '이야기' };
 const FEET = '<p class="text-sm font-semibold text-center -mt-2 mb-4"><span style="color:var(--lf)">왼발(파랑)</span> <span class="ml-3" style="color:var(--rf)">오른발(빨강)</span></p>';
@@ -28,9 +28,8 @@ const TALE_GROUPS = ['path', 'parents']; // 긴 이야기는 글 대신 이야�
 const episodes = Object.keys(COMICS);
 const panel = (k, i) => `src="assets/study/toon/${k}-${i}.webp" width="780" height="${i > 4 ? 630 : 624}"`;
 const videoItem = key => VIDEO_LEVELS.flatMap(l => l.groups).flatMap(g => g.items).find(x => x.key === key);
-const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
-export function mountStudy(el, { store, local, leave = () => store.set({ screen: 'menu' }) }) {
+export function mountStudy(el, { store, local, media, leave = () => store.set({ screen: 'menu' }) }) {
   // stack: 뒤로 가기용으로 지나온 화면과 스크롤 자리를 쌓는다
   let view, stack;
   const saved = () => ({ known: {}, wrong: {}, read: {}, ...local.get('study', {}) });
@@ -94,13 +93,16 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
 
     video: () => {
       const x = videoItem(view.key), [id, from, to, name, channel, lang, scenes] = x.v[view.i];
+      const { mine } = view; // 직접 올린 영상
+      const fits = !mine || Math.abs(mine.sec - (to - from)) <= 3; // 길이가 다르게 잘렸으면 장면 시각이 안 맞는다
+      const marks = fits ? scenes : [];
       const src = `https://www.youtube-nocookie.com/embed/${id}?start=${from}&end=${to}&enablejsapi=1&playsinline=1&rel=0`;
       return `<div class="max-w-4xl mx-auto"><h1 tabindex="-1" class="text-[28px] font-bold tracking-tight">${x.t}</h1><p class="mb-4 text-lg text-muted">${x.d}</p>
         ${x.v.length > 1 ? `<div class="mb-4">${chips('videoPick', x.v.map((v, i) => [i, `${i + 1}. ${esc(v[3])}`]), view.i)}</div>` : ''}
-        ${navigator.onLine === false ? '<p role="status" class="rounded-2xl bg-surface2 px-4 py-6 text-lg">인터넷에 연결되면 영상을 볼 수 있어요.</p>'
-          : `<iframe src="${src}" title="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
-        <div class="mt-4 flex flex-wrap gap-2.5">${scenes[0]?.[0] === from ? '' : btn('seek', from, '처음부터')}${scenes.map(([s, t]) => btn('seek', s, `<span class="nums text-muted mr-2">${clock(s)}</span>${esc(t)}`)).join('')}<button data-action="slow" aria-pressed="false" class="${PLAIN} aria-pressed:bg-go aria-pressed:text-ongo">느리게 보기</button></div>`}
-        <p class="mt-4 text-[15px] text-muted">${clock(from)}부터 ${clock(to)}까지 필요한 부분만 나와요.${lang === 'en' ? ' 영어로 설명하는 영상이에요.' : ''}${channel ? ` 만든 곳: ${esc(channel)}` : ''}</p>
+        ${mine ? `<video src="${mine.url}" playsinline controls preload="metadata" aria-label="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2"></video>` : navigator.onLine === false ? '<p role="status" class="rounded-2xl bg-surface2 px-4 py-6 text-lg">인터넷에 연결되면 영상을 볼 수 있어요.</p>'
+          : `<iframe src="${src}" title="${esc(name)}" class="w-full aspect-video rounded-2xl bg-surface2" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`}
+        ${!mine && navigator.onLine === false ? '' : `<div class="mt-4 flex flex-wrap gap-2.5">${marks[0]?.[0] === from ? '' : btn('seek', from, '처음부터')}${marks.map(([s, t]) => btn('seek', s, `<span class="nums text-muted mr-2">${clock(mine ? s - from : s)}</span>${esc(t)}`)).join('')}<button data-action="slow" aria-pressed="false" class="${PLAIN} aria-pressed:bg-go aria-pressed:text-ongo">느리게 보기</button></div>`}
+        <p class="mt-4 text-[15px] text-muted">${mine ? '직접 올린 영상이에요.' : `${clock(from)}부터 ${clock(to)}까지 필요한 부분만 나와요.`}${lang === 'en' ? ' 영어로 설명하는 영상이에요.' : ''}${channel ? ` 만든 곳: ${esc(channel)}` : ''}</p>
         <div class="mt-4 flex flex-wrap gap-3">${x.guide ? btn('guide', x.guide, `설명 읽기: ${GUIDES[x.guide].t}`) : ''}<a href="https://www.youtube.com/watch?v=${id}" target="_blank" rel="noopener" class="${PLAIN} inline-flex items-center">유튜브에서 전체 보기</a></div></div>`;
     },
 
@@ -189,6 +191,17 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
   const go = next => { stack.push([view, body()]); view = next; render(); };
   const swap = (next, top) => { view = next; render(top); };
 
+  // 직접 올린 영상이 있으면 유튜브 대신 그것을 보여 준다. 주소는 한 번에 하나만 쥔다
+  let mineUrl = null;
+  async function openVideo(key, i, show) {
+    const from = view;
+    const c = await media().then(m => m.getByExercise(clipIdOf(key, i))).catch(() => null);
+    if (view !== from) return; // 찾는 사이 다른 곳을 눌렀으면 그만둔다
+    if (mineUrl) URL.revokeObjectURL(mineUrl);
+    mineUrl = c && URL.createObjectURL(c.blob);
+    show({ page: 'video', key, i, mine: c && { url: mineUrl, sec: c.durationSec } });
+  }
+
   const player = (func, ...args) => el.querySelector('iframe')?.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
   const isSlow = () => el.querySelector('[data-action="slow"]').getAttribute('aria-pressed') === 'true';
 
@@ -201,17 +214,20 @@ export function mountStudy(el, { store, local, leave = () => store.set({ screen:
     tab: k => swap(k === 'cards' ? newCards() : k === 'quiz' ? quizFor('') : k === 'videos' ? { page: k, level: '2' } : { page: k }),
     guide: key => go({ page: 'guide', key }),
     videoLevel: level => swap({ page: 'videos', level }, 0),
-    video: key => go({ page: 'video', key, i: 0 }),
-    videoPick: i => swap({ ...view, i: +i }, body()),
+    video: key => openVideo(key, 0, go),
+    videoPick: i => openVideo(view.key, +i, next => swap(next, body())),
     seek(s) { // seekTo 는 끝나는 시각을 풀어 버려서 구간째 다시 부른다
-      const [videoId, , endSeconds] = videoItem(view.key).v[view.i];
+      const [videoId, from, endSeconds] = videoItem(view.key).v[view.i];
+      const own = el.querySelector('video');
+      if (own) { own.currentTime = s - from; own.play().catch(() => {}); return; }
       player('loadVideoById', { videoId, startSeconds: +s, endSeconds });
       player('setPlaybackRate', isSlow() ? 0.5 : 1);
     },
     slow() {
       const on = !isSlow();
       el.querySelector('[data-action="slow"]').setAttribute('aria-pressed', on);
-      player('setPlaybackRate', on ? 0.5 : 1);
+      const own = el.querySelector('video');
+      if (own) own.playbackRate = on ? 0.5 : 1; else player('setPlaybackRate', on ? 0.5 : 1);
     },
     comicPart: part => swap({ page: 'comics', part }, 0),
     comic: key => { save('read', key, true); go({ page: 'comic', key }); },
